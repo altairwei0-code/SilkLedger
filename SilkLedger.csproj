@@ -42,6 +42,8 @@
 
   <ItemGroup>
     <Folder Remove="thunderstore/temp;thunderstore/dist" />
+    <!-- 测试项目独立编译，不并入插件 -->
+    <Compile Remove="tests/**" />
     <!-- 物品位置数据随插件一起发布 -->
     <None Include="data/**" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="data/%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="README.md" Pack="True" PackagePath="README.md" />
