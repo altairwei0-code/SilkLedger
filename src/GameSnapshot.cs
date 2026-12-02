@@ -88,6 +88,8 @@ public sealed class GameSnapshot
         public string? NextAbility;
         public Route.Step? NextStep;
         public int CatalogFailures;
+        /// <summary>有多少物品因为缺位置数据而没计入区域统计</summary>
+        public int UnmappedItems;
 
         public int Owned(string k) => Items.Count(i => i.Kind == k && i.Owned);
         public int Total(string k) => Items.Count(i => i.Kind == k);
@@ -273,7 +275,7 @@ public sealed class GameSnapshot
         {
             // 先按内部 ID 查，失败再用中文显示名查（两边都做了归一化容错）
             var pin = _pins.Get(item.Id) ?? _pins.Get(item.Display);
-            if (pin == null) continue;
+            if (pin == null) { r.UnmappedItems++; continue; }
 
             if (!byZone.TryGetValue(pin.Zone, out var zs))
             {
@@ -454,6 +456,7 @@ public sealed class GameSnapshot
         }
         else w.Key("nextStep").Null();
         w.Prop("catalogFailures", r.CatalogFailures);
+        w.Prop("unmappedItems", r.UnmappedItems);
 
         w.Key("abilities").BeginArray();
         foreach (var a in r.Abilities)

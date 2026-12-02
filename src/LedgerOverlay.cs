@@ -395,6 +395,11 @@ public sealed class LedgerOverlay
             {
                 sb.AppendLine("　<color=#6fae6f>这个区域已经全部收齐了</color>");
             }
+
+            // 有位置数据的物品才计入区域统计，其余单独提示，避免“总数偏小”误导
+            if (r.UnmappedItems > 0)
+                sb.AppendLine($"　<color=#5a5852>（另有 {r.UnmappedItems} 件缺位置数据，未计入）</color>");
+
             sb.AppendLine();
         }
 
