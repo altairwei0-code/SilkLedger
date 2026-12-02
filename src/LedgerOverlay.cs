@@ -55,27 +55,37 @@ public sealed class LedgerOverlay
 
     public void Toggle()
     {
-        // 字体可能要到进存档后才就绪，所以每次打开都重试一次
-        if (_root == null)
+        try
         {
-            _font = FindGameFont();
-            Build();
-        }
-        else if (_font == null)
-        {
-            var f = FindGameFont();
-            if (f != null)
+            // 字体可能要到进存档后才就绪，所以每次打开都重试一次
+            if (_root == null)
             {
-                _font = f;
-                ApplyFont();
+                _font = FindGameFont();
+                Build();
             }
+            else if (_font == null)
+            {
+                var f = FindGameFont();
+                if (f != null)
+                {
+                    _font = f;
+                    ApplyFont();
+                }
+            }
+
+            if (_root == null) return;
+
+            _visible = !_visible;
+            _root.SetActive(_visible);
+            if (_visible) Refresh();
         }
-
-        if (_root == null) return;
-
-        _visible = !_visible;
-        _root.SetActive(_visible);
-        if (_visible) Refresh();
+        catch (Exception e)
+        {
+            _log.LogError($"[ui] Toggle 失败: {e}");
+            // 构建失败就把引用清掉，下次还能重建
+            _root = null;
+            _visible = false;
+        }
     }
 
     /// <summary>字体迟到时补上。</summary>
@@ -297,20 +307,33 @@ public sealed class LedgerOverlay
 
     public void CycleZone(int delta)
     {
-        if (_report == null || _report.Zones.Count == 0) return;
-        _zoneIndex = (_zoneIndex + delta + _report.Zones.Count) % _report.Zones.Count;
-        Refresh();
+        try
+        {
+            if (_report == null || _report.Zones.Count == 0) return;
+            _zoneIndex = (_zoneIndex + delta + _report.Zones.Count) % _report.Zones.Count;
+            Refresh();
+        }
+        catch (Exception e)
+        {
+            _log.LogError($"[ui] CycleZone 失败: {e}");
+        }
     }
 
     public void Refresh()
     {
         if (_report == null || _title == null || _body == null || _hint == null) return;
 
-        var r = _report;
-
-        _title.text = $"{r.ZoneName}";
-        _body.text = BuildBody(r);
-        _hint.text = "F8 关闭　　Q/E 切换区域";
+        try
+        {
+            var r = _report;
+            _title.text = r.ZoneName;
+            _body.text = BuildBody(r);
+            _hint.text = "F8 关闭　　Q/E 切换区域";
+        }
+        catch (Exception e)
+        {
+            _log.LogError($"[ui] Refresh 失败: {e}");
+        }
     }
 
     private string BuildBody(GameSnapshot.Report r)

@@ -117,13 +117,27 @@ public sealed class GameSnapshot
 
     private string SceneName => Member(_gm, "sceneName") as string ?? "";
 
-    /// <summary>是否已进入真正的存档（开场序列/主菜单的 PlayerData 是空模板）</summary>
-    public bool IsSaveLoaded =>
-        EnsureReady()
-        && !string.IsNullOrEmpty(SceneName)
-        && SceneName != "Opening_Sequence"
-        && SceneName != "Menu_Title"
-        && SceneName != "Menu_End";
+    /// <summary>
+    /// 存档是否已真正加载完。开场序列 / 主菜单里的 PlayerData 是空模版，
+    /// 那时读出来全是 0，会误导人。
+    /// 整个判断包 try/catch：它被 Update 每帧调用，不能抛。
+    /// </summary>
+    public bool IsSaveLoaded
+    {
+        get
+        {
+            try
+            {
+                if (!EnsureReady()) return false;
+                var s = SceneName;
+                return !string.IsNullOrEmpty(s)
+                       && s != "Opening_Sequence"
+                       && s != "Menu_Title"
+                       && s != "Menu_End";
+            }
+            catch { return false; }
+        }
+    }
 
     // ---------- 反射 ----------
 
@@ -180,6 +194,19 @@ public sealed class GameSnapshot
     // ---------- 主流程 ----------
 
     public Report? Build()
+    {
+        try
+        {
+            return BuildInternal();
+        }
+        catch (Exception e)
+        {
+            _log.LogError($"[snap] Build 失败: {e}");
+            return null;
+        }
+    }
+
+    private Report? BuildInternal()
     {
         if (!EnsureReady()) return null;
 

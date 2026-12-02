@@ -52,36 +52,58 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
 
     private void Update()
     {
-        if (Input.GetKeyDown(_dumpKey.Value)) Dump("手动");
-
-        if (Input.GetKeyDown(_overlayKey.Value))
+        // 整个 Update 包在 try/catch 里：mod 抛出的异常会打断 Unity 主循环，
+        // 必须拦住，宁可功能失效也不能让游戏崩。
+        try
         {
-            // 开面板前先刷新一次数据，保证是最新的
-            if (!_overlay.IsShown) TryUpdateOverlay();
-            _overlay.Toggle();
-        }
+            if (Input.GetKeyDown(_dumpKey.Value)) Dump("手动");
 
-        if (_overlay.IsShown)
+            if (Input.GetKeyDown(_overlayKey.Value))
+            {
+                if (!_overlay.IsShown) TryUpdateOverlay();
+                _overlay.Toggle();
+            }
+
+            if (_overlay.IsShown)
+            {
+                if (Input.GetKeyDown(KeyCode.Q)) _overlay.CycleZone(-1);
+                if (Input.GetKeyDown(KeyCode.E)) _overlay.CycleZone(1);
+            }
+
+            if (!_autoDump.Value || Time.unscaledTime < _nextAuto) return;
+
+            var scene = _snapshot.IsSaveLoaded ? SceneOf() : "";
+            if (string.IsNullOrEmpty(scene) || scene == _lastScene) return;
+
+            _lastScene = scene;
+            _nextAuto = Time.unscaledTime + _autoDumpInterval.Value;
+            Dump("换场景");
+        }
+        catch (Exception e)
         {
-            if (Input.GetKeyDown(KeyCode.Q)) _overlay.CycleZone(-1);
-            if (Input.GetKeyDown(KeyCode.E)) _overlay.CycleZone(1);
+            // 只记一次，避免每帧刷屏
+            if (!_updateErrorLogged)
+            {
+                _updateErrorLogged = true;
+                Logger.LogError($"Update 出错（已抑制重复）: {e}");
+            }
         }
-
-        if (!_autoDump.Value || Time.unscaledTime < _nextAuto) return;
-
-        var scene = _snapshot.IsSaveLoaded ? SceneOf() : "";
-        if (string.IsNullOrEmpty(scene) || scene == _lastScene) return;
-
-        _lastScene = scene;
-        _nextAuto = Time.unscaledTime + _autoDumpInterval.Value;
-        Dump("换场景");
     }
+
+    private bool _updateErrorLogged;
 
     private void TryUpdateOverlay()
     {
-        if (!_snapshot.IsSaveLoaded) return;
-        var r = _snapshot.Build();
-        if (r != null) _overlay.SetReport(r);
+        try
+        {
+            if (!_snapshot.IsSaveLoaded) return;
+            var r = _snapshot.Build();
+            if (r != null) _overlay.SetReport(r);
+        }
+        catch (Exception e)
+        {
+            Logger.LogError($"刷新面板数据失败: {e}");
+        }
     }
 
     private static string SceneOf()
