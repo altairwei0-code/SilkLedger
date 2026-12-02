@@ -33,8 +33,12 @@ public partial class SilkLedgerHostPlugin : BaseUnityPlugin, IModuleHost
     // 已加载过的文件副本路径，避免重复加载同名文件
     private readonly List<string> _loadedCopies = new();
 
-    public string ModuleDirectory => Path.Combine(
-        Path.GetDirectoryName(Info.Location) ?? ".", "module");
+    /// <summary>插件根目录（含 data/）。模块 DLL 放在其下的 module/。</summary>
+    public string PluginRoot =>
+        Path.GetDirectoryName(Info.Location) ?? ".";
+
+    /// <summary>模块 DLL 所在目录。</summary>
+    public string ModuleDirectory => Path.Combine(PluginRoot, "module");
 
     public string ConfigDirectory => Paths.ConfigPath;
 

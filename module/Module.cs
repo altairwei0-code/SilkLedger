@@ -44,7 +44,7 @@ public sealed class SilkLedgerModule : IModule
         _config = new ConfigFile(
             Path.Combine(host.ConfigDirectory, "io.github.weihua.silkledger.cfg"), true);
 
-        var dataDir = Path.Combine(host.ModuleDirectory, "data");
+        var dataDir = Path.Combine(host.PluginRoot, "data");
         _pins = PinIndex.Load(Path.Combine(dataDir, "pins.json"), MakeLogSource(host));
         _route = Route.Load(Path.Combine(dataDir, "route.json"), MakeLogSource(host));
 
