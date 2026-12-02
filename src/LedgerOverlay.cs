@@ -113,10 +113,11 @@ public sealed class LedgerOverlay
             Anchor(line.transform, 0.04f, 0.848f, 0.96f, 0.852f);
 
             // 正文
-            _body = MakeText(bg.transform, "Body", "", 20, TextColor, TextAlignmentOptions.TopLeft);
+            _body = MakeText(bg.transform, "Body", "", 18, TextColor, TextAlignmentOptions.TopLeft);
             Anchor(_body.rectTransform, 0.04f, 0.10f, 0.96f, 0.83f);
             _body.enableWordWrapping = true;
-            _body.lineSpacing = 6f;
+            _body.lineSpacing = 4f;
+            _body.overflowMode = TextOverflowModes.Truncate;
 
             // 底部提示
             _hint = MakeText(bg.transform, "Hint", "", 15, DimColor, TextAlignmentOptions.BottomLeft);
@@ -323,10 +324,10 @@ public sealed class LedgerOverlay
 
             if (z.Missing.Count > 0)
             {
-                foreach (var m in z.Missing.Take(12))
+                foreach (var m in z.Missing.Take(10))
                     sb.AppendLine("　· " + m);
-                if (z.Missing.Count > 12)
-                    sb.AppendLine($"　<color=#8c8a84>…还有 {z.Missing.Count - 12} 项</color>");
+                if (z.Missing.Count > 10)
+                    sb.AppendLine($"　<color=#8c8a84>…还有 {z.Missing.Count - 10} 项</color>");
             }
             else
             {
