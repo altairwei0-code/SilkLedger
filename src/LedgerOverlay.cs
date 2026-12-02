@@ -88,6 +88,37 @@ public sealed class LedgerOverlay
         }
     }
 
+    /// <summary>开启自动换行。兼容新旧两种 TMP API。</summary>
+    private void EnableWrapping(TMP_Text t)
+    {
+        var ty = t.GetType();
+
+        // 新版：textWrappingMode = TextWrappingModes.Normal
+        var pm = ty.GetProperty("textWrappingMode",
+            BindingFlags.Public | BindingFlags.Instance);
+        if (pm != null && pm.CanWrite)
+        {
+            try
+            {
+                var enumType = pm.PropertyType;
+                foreach (var name in new[] { "Normal", "PreserveWhitespace" })
+                {
+                    var v = Enum.Parse(enumType, name, true);
+                    pm.SetValue(t, v);
+                    return;
+                }
+            }
+            catch { }
+        }
+
+        // 旧版：enableWordWrapping = true
+        var pw = ty.GetProperty("enableWordWrapping",
+            BindingFlags.Public | BindingFlags.Instance);
+        if (pw != null && pw.CanWrite)
+        {
+            try { pw.SetValue(t, true); } catch { }
+        }
+    }
     /// <summary>字体迟到时补上。</summary>
     private void ApplyFont()
     {
@@ -132,9 +163,11 @@ public sealed class LedgerOverlay
             // 正文
             _body = MakeText(bg.transform, "Body", "", 18, TextColor, TextAlignmentOptions.TopLeft);
             Anchor(_body.rectTransform, 0.04f, 0.10f, 0.96f, 0.83f);
-            _body.enableWordWrapping = true;
             _body.lineSpacing = 4f;
             _body.overflowMode = TextOverflowModes.Truncate;
+            // 新版本 TMP 把 enableWordWrapping 换成 textWrappingMode 了，
+            // 用反射设，两边都能兼容
+            EnableWrapping(_body);
 
             // 底部提示
             _hint = MakeText(bg.transform, "Hint", "", 15, DimColor, TextAlignmentOptions.BottomLeft);
