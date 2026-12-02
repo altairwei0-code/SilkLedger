@@ -1,0 +1,341 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using BepInEx.Logging;
+using UnityEngine;
+
+namespace SilkLedger;
+
+/// <summary>
+/// 运行时快照。一次导出拿到全部信息：
+///   - 能力开关（PlayerData.hasXxx）
+///   - 全集目录（ToolItemManager.GetAllTools 等，含内部 ID + 中文名）
+///   - 已拥有集合（PlayerData.Tools/Collectables/Relics 的 RuntimeData keys）
+///   - 场景 → 区域映射（GameMap.GetMapZoneFromSceneName）
+///
+/// 全部防御式：字段缺失就跳过并记日志，绝不把异常抛进游戏。
+/// </summary>
+public sealed class GameSnapshot
+{
+    private readonly ManualLogSource _log;
+    public GameSnapshot(ManualLogSource log) => _log = log;
+
+    // 主线能力，顺序即大致推进顺序
+    public static readonly (string Field, string Label)[] Abilities =
+    {
+        ("hasNeedleThrow",  "丝线投掷"),
+        ("hasQuill",        "羽笔"),
+        ("hasDash",         "疾冲"),
+        ("hasWalljump",     "攀墙跃"),
+        ("hasBrolly",       "飘浮斗篷"),
+        ("hasSuperJump",    "超级跳"),
+        ("hasHarpoonDash",  "钩索冲刺"),
+        ("hasChargeSlash",  "蓄力斩"),
+        ("hasNeedolin",     "丝弦琴"),
+        ("hasSilkSpecial",  "丝之技艺"),
+        ("hasParry",        "格挡"),
+        ("hasSilkBomb",     "丝爆弹"),
+        ("hasSilkCharge",   "丝充能"),
+        ("hasThreadSphere", "丝球"),
+    };
+
+    public sealed class AbilityState
+    {
+        public string Field = "";
+        public string Label = "";
+        public bool Owned;
+    }
+
+    public sealed class ItemState
+    {
+        public string Id = "";
+        public string Display = "";
+        public string Kind = "";
+        public bool Owned;
+    }
+
+    public sealed class Report
+    {
+        public int Health, MaxHealth, Silk, SilkMax, Geo;
+        public int NailLevel, HeartPieces, CompletionPercent;
+        public long PlayTime;
+        public string Scene = "", Zone = "";
+        public readonly List<AbilityState> Abilities = new();
+        public readonly List<ItemState> Items = new();
+        public string? NextAbility;
+        public int CatalogFailures;
+
+        public int Owned(string k) => Items.Count(i => i.Kind == k && i.Owned);
+        public int Total(string k) => Items.Count(i => i.Kind == k);
+    }
+
+    private Type? _tPD, _tGM;
+    private object? _pd, _gm;
+
+    private static Assembly? GameAsm =>
+        AppDomain.CurrentDomain.GetAssemblies()
+            .FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
+
+    private Type? T(string n) => GameAsm?.GetType(n, false);
+
+    private bool EnsureReady()
+    {
+        _tPD ??= T("PlayerData");
+        _tGM ??= T("GameManager");
+        if (_tPD == null || _tGM == null) return false;
+
+        _gm ??= StaticMember(_tGM, "instance");
+        if (_gm == null) return false;
+
+        _pd ??= Member(_gm, "playerData") ?? StaticMember(_tPD, "instance");
+        return _pd != null;
+    }
+
+    private string SceneName => Member(_gm, "sceneName") as string ?? "";
+
+    /// <summary>是否已进入真正的存档（开场序列/主菜单的 PlayerData 是空模板）</summary>
+    public bool IsSaveLoaded =>
+        EnsureReady()
+        && !string.IsNullOrEmpty(SceneName)
+        && SceneName != "Opening_Sequence"
+        && SceneName != "Menu_Title"
+        && SceneName != "Menu_End";
+
+    // ---------- 反射 ----------
+
+    private static object? StaticMember(Type t, string name)
+    {
+        const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+        var pi = t.GetProperty(name, F);
+        if (pi != null) { try { return pi.GetValue(null); } catch { } }
+        var fi = t.GetField(name, F);
+        if (fi != null) { try { return fi.GetValue(null); } catch { } }
+        return null;
+    }
+
+    private static object? Member(object? o, string name)
+    {
+        if (o == null) return null;
+        const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+        for (var c = o.GetType(); c != null; c = c.BaseType)
+        {
+            var pi = c.GetProperty(name, F | BindingFlags.DeclaredOnly);
+            if (pi != null) { try { return pi.GetValue(o); } catch { } }
+            var fi = c.GetField(name, F | BindingFlags.DeclaredOnly);
+            if (fi != null) { try { return fi.GetValue(o); } catch { } }
+        }
+        return null;
+    }
+
+    private bool PBool(string f) => Member(_pd, f) is bool b && b;
+
+    private int PInt(string f, int fb = 0) => Member(_pd, f) switch
+    {
+        int i => i, byte b => b, short s => s, float x => (int)x, _ => fb
+    };
+
+    private long PLong(string f) => Member(_pd, f) switch
+    {
+        long l => l, int i => i, _ => 0L
+    };
+
+    private IEnumerable? StaticList(string typeName, string method)
+    {
+        var t = T(typeName);
+        if (t == null) { _log.LogWarning($"[snap] 类型缺失 {typeName}"); return null; }
+        var mi = t.GetMethod(method, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        if (mi == null) { _log.LogWarning($"[snap] 方法缺失 {typeName}.{method}"); return null; }
+        try { return mi.Invoke(null, null) as IEnumerable; }
+        catch (Exception e)
+        {
+            _log.LogWarning($"[snap] {typeName}.{method} 异常: {e.InnerException?.Message ?? e.Message}");
+            return null;
+        }
+    }
+
+    // ---------- 主流程 ----------
+
+    public Report? Build()
+    {
+        if (!EnsureReady()) return null;
+
+        var r = new Report
+        {
+            Health = PInt("health"),
+            MaxHealth = PInt("maxHealth"),
+            Silk = PInt("silk"),
+            SilkMax = PInt("silkMax"),
+            Geo = PInt("geo"),
+            NailLevel = PInt("nailUpgrades"),
+            HeartPieces = PInt("heartPieces"),
+            CompletionPercent = PInt("completionPercentage"),
+            PlayTime = PLong("playTime"),
+            Scene = SceneName,
+            Zone = ResolveZone(SceneName),
+        };
+
+        foreach (var (f, l) in Abilities)
+            r.Abilities.Add(new AbilityState { Field = f, Label = l, Owned = PBool(f) });
+        r.NextAbility = r.Abilities.FirstOrDefault(a => !a.Owned)?.Label;
+
+        // 先取已拥有集合，再和全集比对
+        var ownedTools = OwnedIds("Tools");
+        var ownedCollect = OwnedIds("Collectables");
+        var ownedRelics = OwnedIds("Relics");
+
+        _log.LogInfo($"[snap] 已拥有: 工具 {ownedTools.Count} 收藏 {ownedCollect.Count} 遗物 {ownedRelics.Count}");
+
+        BuildCatalog(r, "ToolItemManager", "GetAllTools", "Tool", ownedTools);
+        BuildCatalog(r, "CollectableItemManager", "GetAllCollectables", "Collectable", ownedCollect);
+        BuildCatalog(r, "CollectableRelicManager", "GetAllRelics", "Relic", ownedRelics);
+
+        // 全集里没列出来、但玩家确实拥有的（保险起见补进去）
+        AddOrphans(r.Items, "Tool", ownedTools);
+        AddOrphans(r.Items, "Collectable", ownedCollect);
+        AddOrphans(r.Items, "Relic", ownedRelics);
+
+        return r;
+    }
+
+    /// <summary>读 PlayerData.Xxx.RuntimeData 的 keys —— 这就是"已拥有"。</summary>
+    private HashSet<string> OwnedIds(string pdataField)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var container = Member(_pd, pdataField);
+        if (container == null) return set;
+
+        var rt = Member(container, "RuntimeData") ?? Member(container, "savedData");
+        if (rt == null) return set;
+
+        if (rt is IDictionary dict)
+        {
+            foreach (DictionaryEntry e in dict)
+            {
+                var k = e.Key?.ToString();
+                if (!string.IsNullOrWhiteSpace(k)) set.Add(k);
+            }
+        }
+        else if (rt is IEnumerable en)
+        {
+            foreach (var it in en)
+            {
+                if (it == null) continue;
+                if (Member(it, "Name") is string n && !string.IsNullOrWhiteSpace(n)) set.Add(n);
+            }
+        }
+        return set;
+    }
+
+    /// <summary>用 ScriptableObject 全集建立目录，并标记是否已拥有。</summary>
+    private void BuildCatalog(Report r, string typeName, string method, string kind, HashSet<string> owned)
+    {
+        var list = StaticList(typeName, method);
+        if (list == null) { r.CatalogFailures++; return; }
+
+        var n = 0;
+        foreach (var item in list)
+        {
+            if (item == null) continue;
+
+            // 内部 ID：Unity 对象名 / nameCache / displayName 依次尝试
+            var id = Member(item, "name") as string
+                     ?? Member(item, "nameCache") as string
+                     ?? Member(item, "displayName") as string;
+            if (string.IsNullOrWhiteSpace(id)) continue;
+
+            var display = Member(item, "displayName") as string;
+            if (string.IsNullOrWhiteSpace(display)) display = id;
+
+            // 已拥有判定：ID 命中 key 集合
+            var isOwned = owned.Contains(id) || owned.Contains(display);
+
+            r.Items.Add(new ItemState { Id = id, Display = display, Kind = kind, Owned = isOwned });
+            n++;
+        }
+
+        var hit = r.Items.Count(i => i.Kind == kind && i.Owned);
+        _log.LogInfo($"[snap] {kind} 目录 {n} 条，其中已拥有 {hit}（拥有集合 {owned.Count} 条）");
+    }
+
+    private void AddOrphans(List<ItemState> items, string kind, HashSet<string> owned)
+    {
+        var known = new HashSet<string>(items.Where(i => i.Kind == kind)
+            .SelectMany(i => new[] { i.Id, i.Display }), StringComparer.OrdinalIgnoreCase);
+        foreach (var id in owned)
+        {
+            if (known.Contains(id)) continue;
+            items.Add(new ItemState { Id = id, Display = id, Kind = kind, Owned = true });
+        }
+    }
+
+    /// <summary>场景名 → 区域中文名。查不到就原样返回。</summary>
+    private string ResolveZone(string scene)
+    {
+        if (string.IsNullOrEmpty(scene)) return "";
+        try
+        {
+            var tMap = T("GameMap");
+            var mi = tMap?.GetMethod("GetMapZoneFromSceneName",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            if (mi != null)
+            {
+                var zone = mi.Invoke(null, new object[] { scene });
+                if (zone != null) return zone.ToString() ?? "";
+            }
+        }
+        catch { }
+        return scene;
+    }
+
+    // ---------- 输出 ----------
+
+    public string ToJson(Report r)
+    {
+        var w = new JsonWriter();
+        w.BeginObject();
+        w.Prop("scene", r.Scene).Prop("zone", r.Zone);
+        w.Prop("health", r.Health).Prop("maxHealth", r.MaxHealth);
+        w.Prop("silk", r.Silk).Prop("silkMax", r.SilkMax);
+        w.Prop("geo", r.Geo).Prop("nailLevel", r.NailLevel);
+        w.Prop("heartPieces", r.HeartPieces);
+        w.Prop("completionPercent", r.CompletionPercent);
+        w.Prop("playTimeSeconds", r.PlayTime);
+        w.Prop("nextAbility", r.NextAbility);
+        w.Prop("catalogFailures", r.CatalogFailures);
+
+        w.Key("abilities").BeginArray();
+        foreach (var a in r.Abilities)
+        {
+            w.BeginObject();
+            w.Prop("field", a.Field).Prop("label", a.Label).Prop("owned", a.Owned);
+            w.EndObject();
+        }
+        w.EndArray();
+
+        foreach (var kind in new[] { "Tool", "Collectable", "Relic" })
+        {
+            var key = kind switch
+            {
+                "Tool" => "tools",
+                "Collectable" => "collectables",
+                _ => "relics"
+            };
+            w.Key(key).BeginObject();
+            w.Prop("owned", r.Owned(kind)).Prop("total", r.Total(kind));
+            w.Key("items").BeginArray();
+            foreach (var i in r.Items.Where(x => x.Kind == kind))
+            {
+                w.BeginObject();
+                w.Prop("id", i.Id).Prop("name", i.Display).Prop("owned", i.Owned);
+                w.EndObject();
+            }
+            w.EndArray();
+            w.EndObject();
+        }
+
+        w.EndObject();
+        return w.ToString();
+    }
+}
