@@ -27,6 +27,7 @@ public sealed class PinIndex
     private readonly Dictionary<string, Pin> _byNorm = new(StringComparer.OrdinalIgnoreCase);
 
     public int Count => _pins.Count;
+    public IReadOnlyList<Pin> All => _pins;
 
 
     public static PinIndex? Load(string path, ManualLogSource log)

@@ -31,8 +31,8 @@ public sealed class LedgerOverlay
     private bool _visible;
     private int _zoneIndex;
 
-    private const float RowHeight = 30f;
-    private const float IconSize = 26f;
+    private const float RowHeight = 38f;
+    private const float IconSize = 34f;
 
     private static readonly Color BgColor = new(0.03f, 0.04f, 0.05f, 0.50f);
     private static readonly Color TextColor = new(0.93f, 0.91f, 0.85f, 1f);
@@ -166,13 +166,13 @@ public sealed class LedgerOverlay
             scaler.matchWidthOrHeight = 0.5f;
 
             var bg = MakePanel(_root.transform, "Bg", BgColor);
-            Anchor(bg, 0.615f, 0.18f, 0.968f, 0.845f);
+            Anchor(bg, 0.625f, 0.20f, 0.972f, 0.855f);
             AddBorder(bg);
 
             // 三个纵向区域：标题 / 列表 / 底栏
-            _headerArea = MakeArea(bg.transform, "Header", 0.06f, 0.925f, 0.94f, 0.985f);
-            _listArea = MakeArea(bg.transform, "List", 0.06f, 0.085f, 0.94f, 0.905f);
-            _footerArea = MakeArea(bg.transform, "Footer", 0.06f, 0.012f, 0.94f, 0.07f);
+            _headerArea = MakeArea(bg.transform, "Header", 0.035f, 0.935f, 0.975f, 0.99f);
+            _listArea = MakeArea(bg.transform, "List", 0.035f, 0.075f, 0.975f, 0.92f);
+            _footerArea = MakeArea(bg.transform, "Footer", 0.035f, 0.008f, 0.975f, 0.062f);
 
             _root.SetActive(false);
             _visible = false;
@@ -306,7 +306,7 @@ public sealed class LedgerOverlay
             ClearArea(_listArea);
             ClearArea(_footerArea);
 
-            AddRow(_headerArea, 0, r.ZoneName, 18, AccentColor);
+            AddRow(_headerArea, 0, r.ZoneName, 26, AccentColor);
 
             var row = 0;
 
@@ -319,49 +319,49 @@ public sealed class LedgerOverlay
                     ? $"  <color=#c9a227>还缺 {left}</color>"
                     : "  <color=#6fae6f>已集齐</color>";
 
-                AddRow(_listArea, row++, $"{z.Name}  {z.Owned}/{z.Total}{tail}", 14, TextColor);
+                AddRow(_listArea, row++, $"{z.Name}  {z.Owned}/{z.Total}{tail}", 19, TextColor);
 
-                foreach (var m in z.Missing.Take(8))
+                foreach (var m in z.Missing.Take(6))
                 {
                     AddIcon(_listArea, row, m.Icon, 2f);
-                    AddRow(_listArea, row++, "      " + m.Display, 14, TextColor);
+                    AddRow(_listArea, row++, "        " + m.Display, 19, TextColor);
                 }
 
                 if (z.Missing.Count > 8)
-                    AddRow(_listArea, row++, $"      …还有 {z.Missing.Count - 8} 项", 12, DimColor);
+                    AddRow(_listArea, row++, $"        …还有 {z.Missing.Count - 6} 项", 16, DimColor);
 
                 if (r.UnmappedItems > 0)
-                    AddRow(_listArea, row++, $"  另有 {r.UnmappedItems} 件缺位置数据", 11, DimColor);
+                    AddRow(_listArea, row++, $"  另有 {r.UnmappedItems} 件缺位置数据", 15, DimColor);
 
                 row++; // 空行
             }
 
             // 主线能力
             var owned = r.Abilities.FindAll(a => a.Owned).Count;
-            AddRow(_listArea, row++, $"主线能力  {owned}/{r.Abilities.Count}", 14, AccentColor);
+            AddRow(_listArea, row++, $"主线能力  {owned}/{r.Abilities.Count}", 19, AccentColor);
 
             if (_route != null && _route.Count > 0)
             {
                 var nextShown = false;
-                foreach (var step in _route.Steps.Take(7))
+                foreach (var step in _route.Steps.Take(5))
                 {
                     if (step.Owned)
                     {
-                        AddRow(_listArea, row++, "✓ " + step.Name, 13, new Color(0.44f, 0.68f, 0.44f));
+                        AddRow(_listArea, row++, "✓ " + step.Name, 18, new Color(0.44f, 0.68f, 0.44f));
                         continue;
                     }
 
                     if (!nextShown)
                     {
                         nextShown = true;
-                        AddRow(_listArea, row++, "▶ " + step.Name + "  " + ZoneNames.Of(step.Zone), 13,
+                        AddRow(_listArea, row++, "▶ " + step.Name + "  " + ZoneNames.Of(step.Zone), 18,
                                new Color(0.88f, 0.83f, 0.54f));
                         if (!string.IsNullOrEmpty(step.Hint))
-                            AddRow(_listArea, row++, "   " + step.Hint, 11, DimColor);
+                            AddRow(_listArea, row++, "   " + step.Hint, 15, DimColor);
                     }
                     else
                     {
-                        AddRow(_listArea, row++, "○ " + step.Name, 13, new Color(0.35f, 0.35f, 0.32f));
+                        AddRow(_listArea, row++, "○ " + step.Name, 18, new Color(0.35f, 0.35f, 0.32f));
                     }
                 }
             }
@@ -375,7 +375,7 @@ public sealed class LedgerOverlay
                 }
             }
 
-            AddRow(_footerArea, 0, "F8 关闭    ← → 切换区域", 11, DimColor);
+            AddRow(_footerArea, 0, "F8 关闭    ← → 切换区域", 15, DimColor);
         }
         catch (Exception e)
         {

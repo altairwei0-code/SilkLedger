@@ -286,18 +286,37 @@ public sealed class GameSnapshot
     }
 
     /// <summary>按区域聚合：每区共几个、已拥有几个、缺哪些。</summary>
+    /// <summary>
+    /// 按区域聚合。
+    ///
+    /// 方向很重要：从位置数据反查物品，而不是拿物品去查位置。
+    /// pins.json 里的 ID 是提取时的字符串，和运行时对象名不一定对得上；
+    /// 反过来查会在名字对不上时丢掉整条记录，结果区域列表直接变空——实测踩过。
+    /// </summary>
     private void BuildZoneView(Report r)
     {
         if (_pins == null) return;
 
-        // 把每个物品映射到它的区域（位置数据里才有区域信息）
-        var byZone = new Dictionary<string, ZoneSummary>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var item in r.Items)
+        // 汇总所有已拥有的内部 ID，供位置表反向匹配
+        var ownedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ownedNorm = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var field in new[] { "Tools", "Collectables", "Relics" })
         {
-            // 先按内部 ID 查，失败再用中文显示名查（两边都做了归一化容错）
-            var pin = _pins.Get(item.Id) ?? _pins.Get(item.Display);
-            if (pin == null) { r.UnmappedItems++; continue; }
+            foreach (var id in OwnedIds(field))
+            {
+                ownedIds.Add(id);
+                var n = Norm(id);
+                if (n.Length > 0) ownedNorm.Add(n);
+            }
+        }
+
+        var byZone = new Dictionary<string, ZoneSummary>(StringComparer.OrdinalIgnoreCase);
+        var matched = 0;
+
+        foreach (var pin in _pins.All)
+        {
+            var owned = ownedIds.Contains(pin.Id) || ownedNorm.Contains(Norm(pin.Id));
+            if (owned) matched++;
 
             if (!byZone.TryGetValue(pin.Zone, out var zs))
             {
@@ -306,9 +325,29 @@ public sealed class GameSnapshot
             }
 
             zs.Total++;
-            if (item.Owned) zs.Owned++;
-            else zs.Missing.Add(item);
+            if (owned)
+            {
+                zs.Owned++;
+            }
+            else
+            {
+                // 显示名和图标都从运行时全集里找，找不到就退回内部 ID
+                var match = r.Items.FirstOrDefault(i =>
+                    string.Equals(i.Id, pin.Id, StringComparison.OrdinalIgnoreCase)
+                    || Norm(i.Id) == Norm(pin.Id));
+
+                zs.Missing.Add(new ItemState
+                {
+                    Id = pin.Id,
+                    Display = string.IsNullOrWhiteSpace(match?.Display) ? pin.Id : match!.Display,
+                    Kind = pin.Kind,
+                    Owned = false,
+                    Icon = match?.Icon,
+                });
+            }
         }
+
+        _log.LogInfo($"[snap] 区域聚合: 位置表 {_pins.Count} 条，匹配已拥有 {matched}");
 
         foreach (var zs in byZone.Values)
         {
@@ -317,13 +356,10 @@ public sealed class GameSnapshot
             r.Zones.Add(zs);
         }
 
-        // 缺得少的排前面（更容易清完）
         r.Zones.Sort((a, b) =>
         {
             if (a.IsCurrent != b.IsCurrent) return a.IsCurrent ? -1 : 1;
-            var am = a.Total - a.Owned;
-            var bm = b.Total - b.Owned;
-            return am.CompareTo(bm);
+            return (a.Total - a.Owned).CompareTo(b.Total - b.Owned);
         });
     }
 
@@ -437,7 +473,25 @@ public sealed class GameSnapshot
         }
         catch { }
 
-        // 2. LocalisedString.displayName 手动查表
+        // 2. 遗物：名字在 RelicType.typeName 上（CollectableRelic 自己只有 description）
+        try
+        {
+            var rt = Member(item, "RelicType") ?? Member(item, "relicType");
+            if (rt != null)
+            {
+                var ls = Member(rt, "typeName");
+                if (ls != null)
+                {
+                    var sheet = Member(ls, "Sheet") as string;
+                    var key = Member(ls, "Key") as string;
+                    var text = LanguageGet(key, sheet);
+                    if (!string.IsNullOrWhiteSpace(text)) return text!;
+                }
+            }
+        }
+        catch { }
+
+        // 3. LocalisedString.displayName 手动查表
         try
         {
             var ls = Member(item, "displayName");
@@ -465,7 +519,44 @@ public sealed class GameSnapshot
         }
         catch { }
 
+        // 4. 最后一招：拿内部 ID 去几个常见 sheet 里按"名字形似"反查
+        //    适合 Quill / Slab Key 这类没有 LocalisedString 字段的物品
+        try
+        {
+            var guess = GuessKeyFromId(item, fallback);
+            if (guess != null) return guess;
+        }
+        catch { }
+
         return fallback;
+    }
+
+    /// <summary>
+    /// 用内部 ID 猜本地化 key。Quill → INV_NAME_QUILL 之类。
+    /// 只在其它方式都失败时用。
+    /// </summary>
+    private string? GuessKeyFromId(object item, string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+
+        // 内部 ID → key 的常见变形
+        var baseName = new string(id.Select(c =>
+            char.IsLetterOrDigit(c) ? char.ToUpperInvariant(c) : '_').ToArray())
+            .Trim('_');
+
+        // 去掉连续下划线
+        while (baseName.Contains("__")) baseName = baseName.Replace("__", "_");
+
+        foreach (var prefix in new[] { "INV_NAME_", "" })
+        {
+            var key = prefix + baseName;
+            foreach (var sheet in new[] { "UI", "Tools", "Journal" })
+            {
+                var v = LanguageGet(key, sheet);
+                if (!string.IsNullOrWhiteSpace(v) && !v.StartsWith("#!#")) return v;
+            }
+        }
+        return null;
     }
 
     /// <summary>调游戏的 Language.Get(key, sheet)。</summary>
@@ -590,7 +681,7 @@ public sealed class GameSnapshot
     {
         const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 
-        // 1) 游戏自带的 GetIcon() / GetInventorySprite()
+        // 1) 游戏自带的取图标方法
         foreach (var (method, arg) in new (string, object?)[]
                  {
                      ("GetIcon", false),
@@ -608,21 +699,50 @@ public sealed class GameSnapshot
             catch { }
         }
 
-        // 2) 字段直读
+        // 2) 本对象上的字段
+        var direct = PickSprite(item);
+        if (direct != null) return direct;
+
+        // 3) 遗物：图标在 RelicType 上（CollectableRelic 自己只有 description）
+        foreach (var holder in new[] { "RelicType", "relicType", "type" })
+        {
+            try
+            {
+                var rt = Member(item, holder);
+                if (rt == null) continue;
+
+                var s2 = PickSprite(rt);
+                if (s2 != null) return s2;
+
+                var mi2 = rt.GetType().GetMethod("GetIcon", F);
+                if (mi2 != null)
+                {
+                    var ps = mi2.GetParameters();
+                    var v2 = mi2.Invoke(rt, ps.Length == 1 ? new object?[] { false } : null);
+                    if (v2 is UnityEngine.Sprite s3 && s3 != null) return s3;
+                }
+            }
+            catch { }
+        }
+
+        return null;
+    }
+
+    private static UnityEngine.Sprite? PickSprite(object obj)
+    {
         foreach (var name in new[]
                  {
-                     "tinyIcon", "icon", "typeIcon",
+                     "icon", "tinyIcon", "typeIcon",
                      "inventorySprite", "hudSprite",
                  })
         {
             try
             {
-                var v = Member(item, name);
+                var v = Member(obj, name);
                 if (v is UnityEngine.Sprite sp && sp != null) return sp;
             }
             catch { }
         }
-
         return null;
     }
 

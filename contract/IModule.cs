@@ -38,8 +38,11 @@ public interface IModuleHost
     /// <summary>写 error。</summary>
     void Error(string message);
 
-    /// <summary>模块所在目录（放 data/ 等资源）。</summary>
+    /// <summary>模块 DLL 所在目录。</summary>
     string ModuleDirectory { get; }
+
+    /// <summary>插件根目录，含 data/ 等资源。</summary>
+    string PluginRoot { get; }
 
     /// <summary>BepInEx 的 config 目录。</summary>
     string ConfigDirectory { get; }
