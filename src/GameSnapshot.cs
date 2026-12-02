@@ -231,7 +231,8 @@ public sealed class GameSnapshot
 
         foreach (var item in r.Items)
         {
-            var pin = _pins.Get(item.Id);
+            // 先按内部 ID 查，失败再用中文显示名查（两边都做了归一化容错）
+            var pin = _pins.Get(item.Id) ?? _pins.Get(item.Display);
             if (pin == null) continue;
 
             if (!byZone.TryGetValue(pin.Zone, out var zs))

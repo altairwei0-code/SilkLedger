@@ -24,8 +24,19 @@ public sealed class PinIndex
 
     private readonly List<Pin> _pins = new();
     private readonly Dictionary<string, Pin> _byId = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Pin> _byNorm = new(StringComparer.OrdinalIgnoreCase);
 
     public int Count => _pins.Count;
+
+    /// <summary>归一化：去掉空格、下划线、连字符并统一小写，用于容错匹配。</summary>
+    private static string Norm(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        var sb = new System.Text.StringBuilder(s.Length);
+        foreach (var c in s)
+            if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
+        return sb.ToString();
+    }
 
     public static PinIndex? Load(string path, ManualLogSource log)
     {
@@ -53,6 +64,8 @@ public sealed class PinIndex
                 if (string.IsNullOrWhiteSpace(p.Id)) continue;
                 idx._pins.Add(p);
                 idx._byId[p.Id] = p;
+                var n = Norm(p.Id);
+                if (n.Length > 0) idx._byNorm[n] = p;
             }
             log.LogInfo($"[pins] 载入 {idx._pins.Count} 条物品位置");
             return idx;
@@ -64,7 +77,14 @@ public sealed class PinIndex
         }
     }
 
-    public Pin? Get(string id) => _byId.TryGetValue(id, out var p) ? p : null;
+    /// <summary>按 ID 查；精确失败则用归一化名再试一次。</summary>
+    public Pin? Get(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        if (_byId.TryGetValue(id, out var p)) return p;
+        var n = Norm(id);
+        return n.Length > 0 && _byNorm.TryGetValue(n, out var p2) ? p2 : null;
+    }
 
     /// <summary>某个区域内的所有物品位置。</summary>
     public IEnumerable<Pin> InZone(string zone) =>
