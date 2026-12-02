@@ -212,7 +212,7 @@ public sealed class GameSnapshot
     {
         if (!EnsureReady()) return null;
 
-        var zone = ResolveZone(SceneName);
+        var zoneEnum = ResolveZoneEnum(SceneName);
         var r = new Report
         {
             Health = PInt("health"),
@@ -225,8 +225,8 @@ public sealed class GameSnapshot
             CompletionPercent = PInt("completionPercentage"),
             PlayTime = PLong("playTime"),
             Scene = SceneName,
-            Zone = zone,
-            ZoneName = ZoneNames.Of(zone),
+            Zone = zoneEnum,
+            ZoneName = ZoneDisplayName(zoneEnum),
         };
 
         foreach (var (f, l) in Abilities)
@@ -279,7 +279,7 @@ public sealed class GameSnapshot
 
             if (!byZone.TryGetValue(pin.Zone, out var zs))
             {
-                zs = new ZoneSummary { Zone = pin.Zone, Name = ZoneNames.Of(pin.Zone) };
+                zs = new ZoneSummary { Zone = pin.Zone, Name = ZoneDisplayName(pin.Zone) };
                 byZone[pin.Zone] = zs;
             }
 
@@ -393,6 +393,88 @@ public sealed class GameSnapshot
     }
 
     /// <summary>用 ScriptableObject 全集建立目录，并标记是否已拥有。</summary>
+    /// <summary>
+    /// 取物品的本地化显示名。
+    /// displayName 是 TeamCherry.Localization.LocalisedString 值类型（含 Sheet + Key），
+    /// 直接当 string 读永远是 null——这就是之前翻译出错的原因。
+    /// 正确做法：读出 Sheet/Key，再走 Language.Get(key, sheet)。
+    /// </summary>
+    private string LocalisedName(object item, string fallback)
+    {
+        // 1. LocalisedString.displayName
+        try
+        {
+            var ls = Member(item, "displayName");
+            if (ls != null)
+            {
+                var sheet = Member(ls, "Sheet") as string;
+                var key = Member(ls, "Key") as string;
+                var text = LanguageGet(key, sheet);
+                if (!string.IsNullOrWhiteSpace(text)) return text!;
+            }
+        }
+        catch { }
+
+        // 2. CollectableItemRelicType.typeName
+        try
+        {
+            var ls = Member(item, "typeName");
+            if (ls != null)
+            {
+                var sheet = Member(ls, "Sheet") as string;
+                var key = Member(ls, "Key") as string;
+                var text = LanguageGet(key, sheet);
+                if (!string.IsNullOrWhiteSpace(text)) return text!;
+            }
+        }
+        catch { }
+
+        return fallback;
+    }
+
+    /// <summary>调游戏的 Language.Get(key, sheet)。</summary>
+    private string? LanguageGet(string? key, string? sheet)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        try
+        {
+            var asm = AppDomain.CurrentDomain.GetAssemblies()
+                .FirstOrDefault(a => a.GetName().Name == "TeamCherry.Localization");
+            var t = asm?.GetType("TeamCherry.Localization.Language", false)
+                    ?? asm?.GetType("Language", false);
+            if (t == null) return null;
+
+            // 优先带 sheet 的重载
+            if (!string.IsNullOrWhiteSpace(sheet))
+            {
+                var m2 = t.GetMethod("Get",
+                    BindingFlags.Public | BindingFlags.Static, null,
+                    new[] { typeof(string), typeof(string) }, null);
+                if (m2 != null)
+                {
+                    var v = m2.Invoke(null, new object[] { key, sheet }) as string;
+                    if (!string.IsNullOrWhiteSpace(v)) return v;
+                }
+            }
+
+            var m1 = t.GetMethod("Get",
+                BindingFlags.Public | BindingFlags.Static, null,
+                new[] { typeof(string) }, null);
+            return m1?.Invoke(null, new object[] { key }) as string;
+        }
+        catch (Exception e)
+        {
+            if (!_langErrorLogged)
+            {
+                _langErrorLogged = true;
+                _log.LogWarning($"[snap] Language.Get 失败: {e.InnerException?.Message ?? e.Message}");
+            }
+            return null;
+        }
+    }
+
+    private bool _langErrorLogged;
+
     private void BuildCatalog(Report r, string typeName, string method, string kind, HashSet<string> owned)
     {
         var list = StaticList(typeName, method);
@@ -411,14 +493,14 @@ public sealed class GameSnapshot
         {
             if (item == null) continue;
 
-            // 内部 ID：Unity 对象名 / nameCache / displayName 依次尝试
+            // 内部 ID：Unity 对象名优先，它是游戏真实标识（如 "Silk Snare"）
             var id = Member(item, "name") as string
-                     ?? Member(item, "nameCache") as string
-                     ?? Member(item, "displayName") as string;
+                     ?? Member(item, "nameCache") as string;
+            if (string.IsNullOrWhiteSpace(id)) id = LocalisedName(item, "");
             if (string.IsNullOrWhiteSpace(id)) continue;
 
-            var display = Member(item, "displayName") as string;
-            if (string.IsNullOrWhiteSpace(display)) display = id;
+            // 显示名：优先游戏本地化，退而用 ID
+            var display = LocalisedName(item, id);
 
             // 已拥有判定：归一化后比对，避免 Silk Snare / SilkSnare 这类差异漏匹配
             var isOwned = owned.Contains(id) || owned.Contains(display)
@@ -444,20 +526,35 @@ public sealed class GameSnapshot
     }
 
     /// <summary>
-    /// 场景名 → 区域枚举。优先走游戏的 GameMap（准确），失败则用场景名前缀推断。
-    /// 注意：GetMapZoneFromSceneName 是实例方法，必须先拿到 GameMap 实例。
+    /// 场景名 → 区域中文名。
+    /// 优先两步：GameMap.GetMapZoneFromSceneName 拿到枚举 → Language.Get(枚举名, "Map Zones")。
+    /// 实测 Map Zones sheet 里 key 就是枚举原样（ABYSS / BONETOWN / CRADLE...）。
     /// </summary>
     private string ResolveZone(string scene)
+    {
+        var zoneEnum = ResolveZoneEnum(scene);
+        if (string.IsNullOrEmpty(zoneEnum)) return scene;
+
+        var localized = LanguageGet(zoneEnum, "Map Zones");
+        return string.IsNullOrWhiteSpace(localized) ? zoneEnum : localized!;
+    }
+
+    /// <summary>枚举名 → 中文名。查不到才退回手工表。</summary>
+    private string ZoneDisplayName(string zoneEnum)
+    {
+        var localized = LanguageGet(zoneEnum, "Map Zones");
+        return string.IsNullOrWhiteSpace(localized) ? ZoneNames.Of(zoneEnum) : localized!;
+    }
+
+    /// <summary>只拿枚举名（DOCKS / GREYMOOR...），供本地化查表和 JSON 输出使用。</summary>
+    private string ResolveZoneEnum(string scene)
     {
         if (string.IsNullOrEmpty(scene)) return "";
 
         var tMap = T("GameMap");
-
-        // 1) 实例方法
         try
         {
-            var map = Member(_gm, "gameMap")
-                      ?? UnityEngine.Object.FindObjectOfType(tMap!);
+            var map = Member(_gm, "gameMap") ?? UnityEngine.Object.FindObjectOfType(tMap!);
             var mi = tMap?.GetMethod("GetMapZoneFromSceneName",
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
             if (mi != null && map != null)
@@ -475,7 +572,6 @@ public sealed class GameSnapshot
             _log.LogWarning($"[snap] GetMapZoneFromSceneName 失败: {e.InnerException?.Message ?? e.Message}");
         }
 
-        // 2) 兜底：场景名前缀推断
         return ZoneNames.FromScene(scene);
     }
 
@@ -498,7 +594,7 @@ public sealed class GameSnapshot
             w.Key("nextStep").BeginObject();
             w.Prop("step", r.NextStep.Index).Prop("name", r.NextStep.Name)
              .Prop("zone", r.NextStep.Zone)
-             .Prop("zoneName", ZoneNames.Of(r.NextStep.Zone))
+             .Prop("zoneName", ZoneDisplayName(r.NextStep.Zone))
              .Prop("hint", r.NextStep.Hint);
             w.EndObject();
         }

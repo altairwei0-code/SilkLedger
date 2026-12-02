@@ -13,6 +13,7 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
     private PinIndex? _pins;
     private Route? _route;
     private LedgerOverlay _overlay = null!;
+    private DiagLocalization? _diag;
     private ConfigEntry<KeyCode> _dumpKey = null!;
     private ConfigEntry<KeyCode> _overlayKey = null!;
     private ConfigEntry<bool> _autoDump = null!;
@@ -33,6 +34,7 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
 
         _snapshot = new GameSnapshot(Logger, _pins, _route);
         _overlay = new LedgerOverlay(Logger);
+        _diag = new DiagLocalization(Logger);
         _overlay.SetRoute(_route);
 
         _dumpKey = Config.Bind("General", "Dump Key", KeyCode.F9,
@@ -66,9 +68,12 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
 
             if (_overlay.IsShown)
             {
-                if (Input.GetKeyDown(KeyCode.Q)) _overlay.CycleZone(-1);
-                if (Input.GetKeyDown(KeyCode.E)) _overlay.CycleZone(1);
+                // 方向键切区域（后续所有界面调试统一用方向键）
+                if (Input.GetKeyDown(KeyCode.LeftArrow)) _overlay.CycleZone(-1);
+                if (Input.GetKeyDown(KeyCode.RightArrow)) _overlay.CycleZone(1);
             }
+
+            if (Input.GetKeyDown(KeyCode.F10)) _diag?.Run();
 
             if (!_autoDump.Value || Time.unscaledTime < _nextAuto) return;
 
