@@ -181,13 +181,33 @@ public sealed class GameSnapshot
         long l => l, int i => i, _ => 0L
     };
 
+    /// <summary>
+    /// 取目录列表。支持静态方法和实例方法。
+    /// CollectableItemManager.GetAllCollectables 就是实例方法。
+    /// </summary>
     private IEnumerable? StaticList(string typeName, string method)
     {
         var t = T(typeName);
         if (t == null) { _log.LogWarning($"[snap] 类型缺失 {typeName}"); return null; }
-        var mi = t.GetMethod(method, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+
+        const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic |
+                               BindingFlags.Static | BindingFlags.Instance;
+        var mi = t.GetMethod(method, F);
         if (mi == null) { _log.LogWarning($"[snap] 方法缺失 {typeName}.{method}"); return null; }
-        try { return mi.Invoke(null, null) as IEnumerable; }
+
+        object? target = null;
+        if (!mi.IsStatic)
+        {
+            // 实例方法：从场景里找该组件
+            target = UnityEngine.Object.FindObjectOfType(t, true);
+            if (target == null)
+            {
+                _log.LogWarning($"[snap] {typeName}.{method} 是实例方法但找不到实例");
+                return null;
+            }
+        }
+
+        try { return mi.Invoke(target, null) as IEnumerable; }
         catch (Exception e)
         {
             _log.LogWarning($"[snap] {typeName}.{method} 异常: {e.InnerException?.Message ?? e.Message}");
@@ -550,7 +570,16 @@ public sealed class GameSnapshot
         }
 
         var hit = r.Items.Count(i => i.Kind == kind && i.Owned);
-        _log.LogInfo($"[snap] {kind} 目录 {n2} 条，其中已拥有 {hit}（拥有集合 {owned.Count} 条）");
+        var withIcon = r.Items.Count(i => i.Kind == kind && i.Icon != null);
+        _log.LogInfo($"[snap] {kind} 目录 {n2} 条，已拥有 {hit}，带图标 {withIcon}");
+
+        // 没拿到图标的举例，方便判断是哪些字段失败
+        if (withIcon < n2)
+        {
+            var noIcon = r.Items.Where(i => i.Kind == kind && i.Icon == null)
+                                .Take(4).Select(i => i.Display);
+            _log.LogInfo($"[snap] {kind} 无图标示例: {string.Join(", ", noIcon)}");
+        }
     }
 
     /// <summary>

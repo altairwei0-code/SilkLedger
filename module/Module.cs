@@ -1,19 +1,30 @@
 using System;
 using System.IO;
-using BepInEx;
 using BepInEx.Configuration;
+using SilkLedger.Contract;
 using UnityEngine;
 
-namespace SilkLedger;
+namespace SilkLedger.Module;
 
-[BepInAutoPlugin(id: "io.github.weihua.silkledger")]
-public partial class SilkLedgerPlugin : BaseUnityPlugin
+/// <summary>
+/// 可热重载的业务模块。宿主负责生命周期，这里只做实际工作。
+///
+/// 与旧版的区别：不再是 BaseUnityPlugin，由宿主驱动 Start/Update/Stop。
+/// 配置项仍走 BepInEx 的 ConfigFile，但需要自己创建。
+/// </summary>
+public sealed class SilkLedgerModule : IModule
 {
+    public string Version => "0.2.0-hotreload";
+
+    private IModuleHost _host = null!;
+    private ConfigFile _config = null!;
+
     private GameSnapshot _snapshot = null!;
     private PinIndex? _pins;
     private Route? _route;
     private LedgerOverlay _overlay = null!;
     private DiagLocalization? _diag;
+
     private ConfigEntry<KeyCode> _dumpKey = null!;
     private ConfigEntry<KeyCode> _overlayKey = null!;
     private ConfigEntry<bool> _autoDump = null!;
@@ -21,41 +32,47 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
 
     private string _lastScene = "";
     private float _nextAuto;
+    private bool _updateErrorLogged;
 
-    internal static string DumpPath =>
-        Path.Combine(Paths.ConfigPath, "SilkLedger", "snapshot.json");
+    private string DumpPath =>
+        Path.Combine(_host.ConfigDirectory, "SilkLedger", "snapshot.json");
 
-    private void Awake()
+    public void Start(IModuleHost host)
     {
-        // 位置数据放在插件自己目录下
-        var dataDir = Path.Combine(Path.GetDirectoryName(Info.Location) ?? ".", "data");
-        _pins = PinIndex.Load(Path.Combine(dataDir, "pins.json"), Logger);
-        _route = Route.Load(Path.Combine(dataDir, "route.json"), Logger);
+        _host = host;
 
-        _snapshot = new GameSnapshot(Logger, _pins, _route);
-        _overlay = new LedgerOverlay(Logger);
-        _diag = new DiagLocalization(Logger);
+        _config = new ConfigFile(
+            Path.Combine(host.ConfigDirectory, "io.github.weihua.silkledger.cfg"), true);
+
+        var dataDir = Path.Combine(host.ModuleDirectory, "data");
+        _pins = PinIndex.Load(Path.Combine(dataDir, "pins.json"), MakeLogSource(host));
+        _route = Route.Load(Path.Combine(dataDir, "route.json"), MakeLogSource(host));
+
+        _snapshot = new GameSnapshot(MakeLogSource(host), _pins, _route);
+        _overlay = new LedgerOverlay(MakeLogSource(host));
+        _diag = new DiagLocalization(MakeLogSource(host));
         _overlay.SetRoute(_route);
 
-        _dumpKey = Config.Bind("General", "Dump Key", KeyCode.F9,
+        _dumpKey = _config.Bind("General", "Dump Key", KeyCode.F9,
             "手动导出当前进度到 snapshot.json");
-
-        _overlayKey = Config.Bind("General", "Overlay Key", KeyCode.F8,
+        _overlayKey = _config.Bind("General", "Overlay Key", KeyCode.F8,
             "呼出/关闭进度面板");
-
-        _autoDump = Config.Bind("General", "Auto Dump", true,
+        _autoDump = _config.Bind("General", "Auto Dump", true,
             "换场景时自动导出。只写自己的 JSON，不碰存档。");
-
-        _autoDumpInterval = Config.Bind("General", "Auto Dump Interval", 3f,
+        _autoDumpInterval = _config.Bind("General", "Auto Dump Interval", 3f,
             "自动导出的最小间隔（秒）。");
 
-        Logger.LogInfo($"SilkLedger {Name} 已加载，导出到 {DumpPath}");
+        host.Log($"[module] v{Version} 已启动，导出到 {DumpPath}");
     }
 
-    private void Update()
+    public void Stop()
     {
-        // 整个 Update 包在 try/catch 里：mod 抛出的异常会打断 Unity 主循环，
-        // 必须拦住，宁可功能失效也不能让游戏崩。
+        try { _overlay?.Dispose(); } catch { }
+        _host.Log("[module] 已停止");
+    }
+
+    public void Update()
+    {
         try
         {
             if (Input.GetKeyDown(_dumpKey.Value)) Dump("手动");
@@ -68,7 +85,7 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
 
             if (_overlay.IsShown)
             {
-                // 方向键切区域（后续所有界面调试统一用方向键）
+                // 方向键切区域（界面调试统一用方向键）
                 if (Input.GetKeyDown(KeyCode.LeftArrow)) _overlay.CycleZone(-1);
                 if (Input.GetKeyDown(KeyCode.RightArrow)) _overlay.CycleZone(1);
             }
@@ -86,16 +103,13 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
         }
         catch (Exception e)
         {
-            // 只记一次，避免每帧刷屏
             if (!_updateErrorLogged)
             {
                 _updateErrorLogged = true;
-                Logger.LogError($"Update 出错（已抑制重复）: {e}");
+                _host.Error($"[module] Update 出错（已抑制重复）: {e}");
             }
         }
     }
-
-    private bool _updateErrorLogged;
 
     private void TryUpdateOverlay()
     {
@@ -105,10 +119,7 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
             var r = _snapshot.Build();
             if (r != null) _overlay.SetReport(r);
         }
-        catch (Exception e)
-        {
-            Logger.LogError($"刷新面板数据失败: {e}");
-        }
+        catch (Exception e) { _host.Error($"[module] 刷新面板失败: {e}"); }
     }
 
     private static string SceneOf()
@@ -134,27 +145,38 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
         {
             if (!_snapshot.IsSaveLoaded)
             {
-                Logger.LogInfo($"[{reason}] 还没进存档（当前场景 {SceneOf()}），跳过");
+                _host.Log($"[{reason}] 还没进存档，跳过");
                 return;
             }
 
             var r = _snapshot.Build();
-            if (r == null) { Logger.LogWarning($"[{reason}] 读不到 PlayerData"); return; }
+            if (r == null) { _host.Warn($"[{reason}] 读不到 PlayerData"); return; }
 
             Directory.CreateDirectory(Path.GetDirectoryName(DumpPath)!);
             File.WriteAllText(DumpPath, _snapshot.ToJson(r));
             _overlay.SetReport(r);
 
-            Logger.LogInfo($"[{reason}] {r.ZoneName} / {r.Scene} | 完成度 {r.CompletionPercent}% | " +
-                           $"能力 {r.Abilities.FindAll(a => a.Owned).Count}/{r.Abilities.Count} | " +
-                           $"工具 {r.Owned("Tool")}/{r.Total("Tool")} | " +
-                           $"收藏 {r.Owned("Collectable")}/{r.Total("Collectable")} | " +
-                           $"遗物 {r.Owned("Relic")}/{r.Total("Relic")} | " +
-                           $"区域 {r.Zones.Count}");
+            _host.Log($"[{reason}] {r.ZoneName} / {r.Scene} | 完成度 {r.CompletionPercent}% | " +
+                      $"能力 {r.Abilities.FindAll(a => a.Owned).Count}/{r.Abilities.Count} | " +
+                      $"工具 {r.Owned("Tool")}/{r.Total("Tool")} | " +
+                      $"收藏 {r.Owned("Collectable")}/{r.Total("Collectable")} | " +
+                      $"遗物 {r.Owned("Relic")}/{r.Total("Relic")} | " +
+                      $"区域 {r.Zones.Count}");
         }
         catch (Exception e)
         {
-            Logger.LogError($"导出失败: {e}");
+            _host.Error($"[module] 导出失败: {e}");
         }
+    }
+
+    /// <summary>
+    /// 现有代码用 BepInEx 的 ManualLogSource，这里做一个适配，
+    /// 让它们继续按老接口工作，避免大改。
+    /// </summary>
+    private static BepInEx.Logging.ManualLogSource MakeLogSource(IModuleHost host)
+    {
+        var source = new BepInEx.Logging.ManualLogSource("SilkLedger");
+        BepInEx.Logging.Logger.Sources.Add(source);
+        return source;
     }
 }

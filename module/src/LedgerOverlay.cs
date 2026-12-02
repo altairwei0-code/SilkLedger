@@ -31,8 +31,8 @@ public sealed class LedgerOverlay
     private bool _visible;
     private int _zoneIndex;
 
-    private const float RowHeight = 24f;
-    private const float IconSize = 18f;
+    private const float RowHeight = 30f;
+    private const float IconSize = 26f;
 
     private static readonly Color BgColor = new(0.03f, 0.04f, 0.05f, 0.50f);
     private static readonly Color TextColor = new(0.93f, 0.91f, 0.85f, 1f);
@@ -41,6 +41,21 @@ public sealed class LedgerOverlay
     private static readonly Color BorderColor = new(0.35f, 0.38f, 0.40f, 0.40f);
 
     public LedgerOverlay(ManualLogSource log) => _log = log;
+
+    /// <summary>重载前清理自己建的 UI 对象，避免重复叠加。</summary>
+    public void Dispose()
+    {
+        try
+        {
+            if (_root != null)
+            {
+                UnityEngine.Object.Destroy(_root);
+                _root = null;
+            }
+            _visible = false;
+        }
+        catch { }
+    }
 
     public void SetReport(GameSnapshot.Report r) => _report = r;
 
@@ -309,11 +324,11 @@ public sealed class LedgerOverlay
                 foreach (var m in z.Missing.Take(8))
                 {
                     AddIcon(_listArea, row, m.Icon, 2f);
-                    AddRow(_listArea, row++, "    " + m.Display, 13, TextColor);
+                    AddRow(_listArea, row++, "      " + m.Display, 14, TextColor);
                 }
 
                 if (z.Missing.Count > 8)
-                    AddRow(_listArea, row++, $"    …还有 {z.Missing.Count - 8} 项", 12, DimColor);
+                    AddRow(_listArea, row++, $"      …还有 {z.Missing.Count - 8} 项", 12, DimColor);
 
                 if (r.UnmappedItems > 0)
                     AddRow(_listArea, row++, $"  另有 {r.UnmappedItems} 件缺位置数据", 11, DimColor);

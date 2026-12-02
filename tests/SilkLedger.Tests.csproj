@@ -12,6 +12,6 @@
     <Compile Include="Program.cs" />
     <Compile Include="MiniTest.cs" />
     <Compile Include="MiniJson.cs" />
-    <Compile Include="../src/Json.cs" />
+    <Compile Include="../module/src/Json.cs" />
   </ItemGroup>
 </Project>
