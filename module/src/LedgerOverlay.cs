@@ -1,0 +1,385 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using BepInEx.Logging;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SilkLedger;
+
+/// <summary>
+/// 游戏内叠加层。
+///
+/// 渲染层用 UnityEngine.UI.Text + 系统动态字体（游戏内 TMP 资源取不到，
+/// 见开发的实测记录）。列表按行构建：每行一个 Text，可选一个 Image 图标。
+/// 图标直接用游戏内存里的 Sprite，不依赖外部图片。
+/// </summary>
+public sealed class LedgerOverlay
+{
+    private readonly ManualLogSource _log;
+    private GameSnapshot.Report? _report;
+    private Route? _route;
+
+    private GameObject? _root;
+    private Canvas? _canvas;
+    private Font? _font;
+
+    private RectTransform? _headerArea;
+    private RectTransform? _listArea;
+    private RectTransform? _footerArea;
+
+    private bool _visible;
+    private int _zoneIndex;
+
+    private const float RowHeight = 30f;
+    private const float IconSize = 26f;
+
+    private static readonly Color BgColor = new(0.03f, 0.04f, 0.05f, 0.50f);
+    private static readonly Color TextColor = new(0.93f, 0.91f, 0.85f, 1f);
+    private static readonly Color DimColor = new(0.65f, 0.63f, 0.58f, 1f);
+    private static readonly Color AccentColor = new(0.52f, 0.90f, 0.86f, 1f);
+    private static readonly Color BorderColor = new(0.35f, 0.38f, 0.40f, 0.40f);
+
+    public LedgerOverlay(ManualLogSource log) => _log = log;
+
+    /// <summary>重载前清理自己建的 UI 对象，避免重复叠加。</summary>
+    public void Dispose()
+    {
+        try
+        {
+            if (_root != null)
+            {
+                UnityEngine.Object.Destroy(_root);
+                _root = null;
+            }
+            _visible = false;
+        }
+        catch { }
+    }
+
+    public void SetReport(GameSnapshot.Report r) => _report = r;
+
+    public void SetRoute(Route? route)
+    {
+        _route = route;
+        if (route != null && _report != null) route.Evaluate(_report.Abilities);
+    }
+
+    public bool IsShown => _visible && _root != null;
+
+    public void Toggle()
+    {
+        try
+        {
+            if (_root == null)
+            {
+                _font = FindSystemFont();
+                Build();
+            }
+
+            if (_root == null) return;
+
+            _visible = !_visible;
+            _root.SetActive(_visible);
+            if (_visible) Refresh();
+        }
+        catch (Exception e)
+        {
+            _log.LogError($"[ui] Toggle 失败: {e}");
+            _root = null;
+            _visible = false;
+        }
+    }
+
+    // ---------- 字体 ----------
+
+    private Font? FindSystemFont()
+    {
+        var candidates = new[]
+        {
+            "Microsoft YaHei UI", "Microsoft YaHei", "微软雅黑",
+            "SimHei", "黑体", "SimSun", "宋体",
+            "Noto Sans CJK SC", "Arial Unicode MS", "Arial",
+        };
+
+        try
+        {
+            var installed = Font.GetOSInstalledFontNames() ?? Array.Empty<string>();
+            foreach (var want in candidates)
+            {
+                var hit = installed.FirstOrDefault(n =>
+                    string.Equals(n, want, StringComparison.OrdinalIgnoreCase));
+                if (hit != null)
+                {
+                    var f = Font.CreateDynamicFontFromOSFont(hit, 16);
+                    if (f != null)
+                    {
+                        _log.LogInfo($"[ui] 字体来源: 系统字体 {hit}");
+                        return f;
+                    }
+                }
+            }
+        }
+        catch (Exception e) { _log.LogWarning($"[ui] 枚举系统字体失败: {e.Message}"); }
+
+        foreach (var want in candidates)
+        {
+            try
+            {
+                var f = Font.CreateDynamicFontFromOSFont(want, 16);
+                if (f != null)
+                {
+                    _log.LogInfo($"[ui] 字体来源: 直接创建 {want}");
+                    return f;
+                }
+            }
+            catch { }
+        }
+
+        try
+        {
+            var builtin = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            if (builtin != null) { _log.LogInfo("[ui] 字体来源: Unity 内置 Arial"); return builtin; }
+        }
+        catch { }
+
+        _log.LogError("[ui] 连系统字体都取不到");
+        return null;
+    }
+
+    // ---------- 构建 ----------
+
+    private void Build()
+    {
+        try
+        {
+            _root = new GameObject("SilkLedgerOverlay");
+            UnityEngine.Object.DontDestroyOnLoad(_root);
+
+            _canvas = _root.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = 32000;
+
+            var scaler = _root.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            var bg = MakePanel(_root.transform, "Bg", BgColor);
+            Anchor(bg, 0.615f, 0.18f, 0.968f, 0.845f);
+            AddBorder(bg);
+
+            // 三个纵向区域：标题 / 列表 / 底栏
+            _headerArea = MakeArea(bg.transform, "Header", 0.06f, 0.925f, 0.94f, 0.985f);
+            _listArea = MakeArea(bg.transform, "List", 0.06f, 0.085f, 0.94f, 0.905f);
+            _footerArea = MakeArea(bg.transform, "Footer", 0.06f, 0.012f, 0.94f, 0.07f);
+
+            _root.SetActive(false);
+            _visible = false;
+
+            _log.LogInfo($"[ui] 叠加层已构建，字体={(_font == null ? "未取到" : _font.name)}");
+        }
+        catch (Exception e)
+        {
+            _log.LogError($"[ui] 构建失败: {e}");
+            _root = null;
+        }
+    }
+
+    private GameObject MakePanel(Transform parent, string name, Color color)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        var img = go.AddComponent<Image>();
+        img.color = color;
+        img.raycastTarget = false;
+        return go;
+    }
+
+    private void AddBorder(GameObject go)
+    {
+        var outline = go.AddComponent<Outline>();
+        outline.effectColor = BorderColor;
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+    }
+
+    /// <summary>建一个纵向容器，子元素按行堆叠。</summary>
+    private RectTransform MakeArea(Transform parent, string name, float x0, float y0, float x1, float y1)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(x0, y0);
+        rt.anchorMax = new Vector2(x1, y1);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+        return rt;
+    }
+
+    private static void Anchor(GameObject go, float x0, float y0, float x1, float y1)
+    {
+        var rt = go.GetComponent<RectTransform>() ?? go.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(x0, y0);
+        rt.anchorMax = new Vector2(x1, y1);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+    }
+
+    /// <summary>在容器顶部按序号放一行文本。返回占用的高度。</summary>
+    private Text AddRow(RectTransform parent, int index, string content, int size,
+                        Color color, float indent = 0f)
+    {
+        var go = new GameObject("Row" + index);
+        go.transform.SetParent(parent, false);
+
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = new Vector2(indent, -index * RowHeight);
+        rt.sizeDelta = new Vector2(-indent, RowHeight);
+
+        var t = go.AddComponent<Text>();
+        t.font = _font;
+        t.fontSize = size;
+        t.color = color;
+        t.alignment = TextAnchor.MiddleLeft;
+        t.raycastTarget = false;
+        t.supportRichText = true;
+        t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.text = content;
+
+        return t;
+    }
+
+    /// <summary>在已建好的行左侧放一个图标。</summary>
+    private void AddIcon(RectTransform parent, int index, Sprite sprite, float indent = 0f)
+    {
+        if (sprite == null) return;
+
+        var go = new GameObject("Icon" + index);
+        go.transform.SetParent(parent, false);
+
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(0f, 1f);
+        rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = new Vector2(indent, -index * RowHeight - (RowHeight - IconSize) * 0.5f);
+        rt.sizeDelta = new Vector2(IconSize, IconSize);
+
+        var img = go.AddComponent<Image>();
+        img.sprite = sprite;
+        img.preserveAspect = true;
+        img.raycastTarget = false;
+    }
+
+    private void ClearArea(RectTransform area)
+    {
+        if (area == null) return;
+        for (var i = area.childCount - 1; i >= 0; i--)
+            UnityEngine.Object.Destroy(area.GetChild(i).gameObject);
+    }
+
+    // ---------- 刷新 ----------
+
+    public void CycleZone(int delta)
+    {
+        try
+        {
+            if (_report == null || _report.Zones.Count == 0) return;
+            _zoneIndex = (_zoneIndex + delta + _report.Zones.Count) % _report.Zones.Count;
+            Refresh();
+        }
+        catch (Exception e) { _log.LogError($"[ui] CycleZone 失败: {e}"); }
+    }
+
+    public void Refresh()
+    {
+        if (_report == null || _headerArea == null || _listArea == null || _footerArea == null) return;
+
+        try
+        {
+            var r = _report;
+
+            ClearArea(_headerArea);
+            ClearArea(_listArea);
+            ClearArea(_footerArea);
+
+            AddRow(_headerArea, 0, r.ZoneName, 18, AccentColor);
+
+            var row = 0;
+
+            // 当前区域进度
+            if (r.Zones.Count > 0)
+            {
+                var z = r.Zones[Mathf.Clamp(_zoneIndex, 0, r.Zones.Count - 1)];
+                var left = z.Total - z.Owned;
+                var tail = left > 0
+                    ? $"  <color=#c9a227>还缺 {left}</color>"
+                    : "  <color=#6fae6f>已集齐</color>";
+
+                AddRow(_listArea, row++, $"{z.Name}  {z.Owned}/{z.Total}{tail}", 14, TextColor);
+
+                foreach (var m in z.Missing.Take(8))
+                {
+                    AddIcon(_listArea, row, m.Icon, 2f);
+                    AddRow(_listArea, row++, "      " + m.Display, 14, TextColor);
+                }
+
+                if (z.Missing.Count > 8)
+                    AddRow(_listArea, row++, $"      …还有 {z.Missing.Count - 8} 项", 12, DimColor);
+
+                if (r.UnmappedItems > 0)
+                    AddRow(_listArea, row++, $"  另有 {r.UnmappedItems} 件缺位置数据", 11, DimColor);
+
+                row++; // 空行
+            }
+
+            // 主线能力
+            var owned = r.Abilities.FindAll(a => a.Owned).Count;
+            AddRow(_listArea, row++, $"主线能力  {owned}/{r.Abilities.Count}", 14, AccentColor);
+
+            if (_route != null && _route.Count > 0)
+            {
+                var nextShown = false;
+                foreach (var step in _route.Steps.Take(7))
+                {
+                    if (step.Owned)
+                    {
+                        AddRow(_listArea, row++, "✓ " + step.Name, 13, new Color(0.44f, 0.68f, 0.44f));
+                        continue;
+                    }
+
+                    if (!nextShown)
+                    {
+                        nextShown = true;
+                        AddRow(_listArea, row++, "▶ " + step.Name + "  " + ZoneNames.Of(step.Zone), 13,
+                               new Color(0.88f, 0.83f, 0.54f));
+                        if (!string.IsNullOrEmpty(step.Hint))
+                            AddRow(_listArea, row++, "   " + step.Hint, 11, DimColor);
+                    }
+                    else
+                    {
+                        AddRow(_listArea, row++, "○ " + step.Name, 13, new Color(0.35f, 0.35f, 0.32f));
+                    }
+                }
+            }
+            else
+            {
+                foreach (var a in r.Abilities)
+                {
+                    var mark = a.Owned ? "✓ " : "○ ";
+                    var col = a.Owned ? new Color(0.44f, 0.68f, 0.44f) : new Color(0.35f, 0.35f, 0.32f);
+                    AddRow(_listArea, row++, mark + a.Label, 13, col);
+                }
+            }
+
+            AddRow(_footerArea, 0, "F8 关闭    ← → 切换区域", 11, DimColor);
+        }
+        catch (Exception e)
+        {
+            _log.LogError($"[ui] Refresh 失败: {e}");
+        }
+    }
+}
