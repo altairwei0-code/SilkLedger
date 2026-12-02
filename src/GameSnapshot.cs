@@ -332,13 +332,31 @@ public sealed class GameSnapshot
         return set;
     }
 
+    /// <summary>归一化：去空格/下划线/连字符并小写。两边都归一后再比才能容错。</summary>
+    internal static string Norm(string? s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        var sb = new System.Text.StringBuilder(s.Length);
+        foreach (var c in s)
+            if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
+        return sb.ToString();
+    }
+
     /// <summary>用 ScriptableObject 全集建立目录，并标记是否已拥有。</summary>
     private void BuildCatalog(Report r, string typeName, string method, string kind, HashSet<string> owned)
     {
         var list = StaticList(typeName, method);
         if (list == null) { r.CatalogFailures++; return; }
 
-        var n = 0;
+        // 拥有集合也做一份归一化版，两边归一后才能匹配上
+        var ownedNorm = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var o in owned)
+        {
+            var n = Norm(o);
+            if (n.Length > 0) ownedNorm.Add(n);
+        }
+
+        var n2 = 0;
         foreach (var item in list)
         {
             if (item == null) continue;
@@ -352,15 +370,16 @@ public sealed class GameSnapshot
             var display = Member(item, "displayName") as string;
             if (string.IsNullOrWhiteSpace(display)) display = id;
 
-            // 已拥有判定：ID 命中 key 集合
-            var isOwned = owned.Contains(id) || owned.Contains(display);
+            // 已拥有判定：归一化后比对，避免 Silk Snare / SilkSnare 这类差异漏匹配
+            var isOwned = owned.Contains(id) || owned.Contains(display)
+                          || ownedNorm.Contains(Norm(id)) || ownedNorm.Contains(Norm(display));
 
             r.Items.Add(new ItemState { Id = id, Display = display, Kind = kind, Owned = isOwned });
-            n++;
+            n2++;
         }
 
         var hit = r.Items.Count(i => i.Kind == kind && i.Owned);
-        _log.LogInfo($"[snap] {kind} 目录 {n} 条，其中已拥有 {hit}（拥有集合 {owned.Count} 条）");
+        _log.LogInfo($"[snap] {kind} 目录 {n2} 条，其中已拥有 {hit}（拥有集合 {owned.Count} 条）");
     }
 
     private void AddOrphans(List<ItemState> items, string kind, HashSet<string> owned)

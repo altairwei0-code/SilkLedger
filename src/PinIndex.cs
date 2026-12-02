@@ -28,15 +28,6 @@ public sealed class PinIndex
 
     public int Count => _pins.Count;
 
-    /// <summary>归一化：去掉空格、下划线、连字符并统一小写，用于容错匹配。</summary>
-    private static string Norm(string s)
-    {
-        if (string.IsNullOrEmpty(s)) return "";
-        var sb = new System.Text.StringBuilder(s.Length);
-        foreach (var c in s)
-            if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
-        return sb.ToString();
-    }
 
     public static PinIndex? Load(string path, ManualLogSource log)
     {
@@ -64,7 +55,7 @@ public sealed class PinIndex
                 if (string.IsNullOrWhiteSpace(p.Id)) continue;
                 idx._pins.Add(p);
                 idx._byId[p.Id] = p;
-                var n = Norm(p.Id);
+                var n = GameSnapshot.Norm(p.Id);
                 if (n.Length > 0) idx._byNorm[n] = p;
             }
             log.LogInfo($"[pins] 载入 {idx._pins.Count} 条物品位置");
@@ -82,7 +73,7 @@ public sealed class PinIndex
     {
         if (string.IsNullOrWhiteSpace(id)) return null;
         if (_byId.TryGetValue(id, out var p)) return p;
-        var n = Norm(id);
+        var n = GameSnapshot.Norm(id);
         return n.Length > 0 && _byNorm.TryGetValue(n, out var p2) ? p2 : null;
     }
 
