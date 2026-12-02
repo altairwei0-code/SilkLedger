@@ -10,7 +10,10 @@ namespace SilkLedger;
 public partial class SilkLedgerPlugin : BaseUnityPlugin
 {
     private GameSnapshot _snapshot = null!;
+    private PinIndex? _pins;
+    private LedgerOverlay _overlay = null!;
     private ConfigEntry<KeyCode> _dumpKey = null!;
+    private ConfigEntry<KeyCode> _overlayKey = null!;
     private ConfigEntry<bool> _autoDump = null!;
     private ConfigEntry<float> _autoDumpInterval = null!;
 
@@ -22,10 +25,18 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
 
     private void Awake()
     {
-        _snapshot = new GameSnapshot(Logger);
+        // 位置数据放在插件自己目录下
+        var dataDir = Path.Combine(Path.GetDirectoryName(Info.Location) ?? ".", "data");
+        _pins = PinIndex.Load(Path.Combine(dataDir, "pins.json"), Logger);
+
+        _snapshot = new GameSnapshot(Logger, _pins);
+        _overlay = new LedgerOverlay(Logger);
 
         _dumpKey = Config.Bind("General", "Dump Key", KeyCode.F9,
             "手动导出当前进度到 snapshot.json");
+
+        _overlayKey = Config.Bind("General", "Overlay Key", KeyCode.F8,
+            "呼出/关闭进度面板");
 
         _autoDump = Config.Bind("General", "Auto Dump", true,
             "换场景时自动导出。只写自己的 JSON，不碰存档。");
@@ -39,6 +50,20 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
     private void Update()
     {
         if (Input.GetKeyDown(_dumpKey.Value)) Dump("手动");
+
+        if (Input.GetKeyDown(_overlayKey.Value))
+        {
+            // 开面板前先刷新一次数据，保证是最新的
+            if (!_overlay.IsShown) TryUpdateOverlay();
+            _overlay.Toggle();
+        }
+
+        if (_overlay.IsShown)
+        {
+            if (Input.GetKeyDown(KeyCode.Q)) _overlay.CycleZone(-1);
+            if (Input.GetKeyDown(KeyCode.E)) _overlay.CycleZone(1);
+        }
+
         if (!_autoDump.Value || Time.unscaledTime < _nextAuto) return;
 
         var scene = _snapshot.IsSaveLoaded ? SceneOf() : "";
@@ -47,6 +72,13 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
         _lastScene = scene;
         _nextAuto = Time.unscaledTime + _autoDumpInterval.Value;
         Dump("换场景");
+    }
+
+    private void TryUpdateOverlay()
+    {
+        if (!_snapshot.IsSaveLoaded) return;
+        var r = _snapshot.Build();
+        if (r != null) _overlay.SetReport(r);
     }
 
     private static string SceneOf()
@@ -81,12 +113,14 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
 
             Directory.CreateDirectory(Path.GetDirectoryName(DumpPath)!);
             File.WriteAllText(DumpPath, _snapshot.ToJson(r));
+            _overlay.SetReport(r);
 
             Logger.LogInfo($"[{reason}] {r.ZoneName} / {r.Scene} | 完成度 {r.CompletionPercent}% | " +
                            $"能力 {r.Abilities.FindAll(a => a.Owned).Count}/{r.Abilities.Count} | " +
                            $"工具 {r.Owned("Tool")}/{r.Total("Tool")} | " +
                            $"收藏 {r.Owned("Collectable")}/{r.Total("Collectable")} | " +
-                           $"遗物 {r.Owned("Relic")}/{r.Total("Relic")}");
+                           $"遗物 {r.Owned("Relic")}/{r.Total("Relic")} | " +
+                           $"区域 {r.Zones.Count}");
         }
         catch (Exception e)
         {

@@ -1,0 +1,277 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using BepInEx.Logging;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SilkLedger;
+
+/// <summary>
+/// 游戏内叠加层。设计目标是"像游戏自己长出来的"，不是外挂面板：
+///   - 用游戏的 TMP 中文字体（ChangeFontByLanguage.fontZH）
+///   - 深色半透明底 + 细描边，贴近丝之歌的哥特石质风格
+///   - 只在按 F8 时显示，默认不打扰
+/// </summary>
+public sealed class LedgerOverlay
+{
+    private readonly ManualLogSource _log;
+    private GameSnapshot.Report? _report;
+
+    private GameObject? _root;
+    private Canvas? _canvas;
+    private TextMeshProUGUI? _title;
+    private TextMeshProUGUI? _body;
+    private TextMeshProUGUI? _hint;
+    private TMP_FontAsset? _font;
+
+    private bool _visible;
+    private int _zoneIndex;
+
+    // 丝之歌的配色：暗底、暖白字、青色高亮
+    private static readonly Color BgColor = new(0.04f, 0.05f, 0.06f, 0.93f);
+    private static readonly Color PanelColor = new(0.08f, 0.09f, 0.11f, 0.96f);
+    private static readonly Color TextColor = new(0.88f, 0.86f, 0.80f, 1f);
+    private static readonly Color DimColor = new(0.55f, 0.54f, 0.50f, 1f);
+    private static readonly Color AccentColor = new(0.45f, 0.85f, 0.82f, 1f);
+    private static readonly Color BorderColor = new(0.30f, 0.32f, 0.34f, 0.85f);
+
+    public LedgerOverlay(ManualLogSource log) => _log = log;
+
+    public void SetReport(GameSnapshot.Report r) => _report = r;
+
+    public bool IsShown => _visible && _root != null;
+
+    public string FontStatus => _font == null ? "未取到" : _font.name;
+
+    public void Toggle()
+    {
+        if (_root == null) Build();
+        if (_root == null) return;
+
+        _visible = !_visible;
+        _root.SetActive(_visible);
+        if (_visible) Refresh();
+    }
+
+    // ---------- 构建 ----------
+
+    private void Build()
+    {
+        try
+        {
+            _font = FindGameFont();
+
+            _root = new GameObject("SilkLedgerOverlay");
+            UnityEngine.Object.DontDestroyOnLoad(_root);
+
+            _canvas = _root.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = 32000;
+
+            var scaler = _root.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            // 背板
+            var bg = MakePanel(_root.transform, "Bg", BgColor);
+            Stretch(bg, 0.18f, 0.10f, 0.82f, 0.90f);
+            AddBorder(bg);
+            // 标题
+            _title = MakeText(bg.transform, "Title", "", 30, AccentColor, TextAlignmentOptions.TopLeft);
+            Anchor(_title.rectTransform, 0.04f, 0.86f, 0.96f, 0.97f);
+
+            // 分隔线
+            var line = MakePanel(bg.transform, "Divider", new Color(0.30f, 0.32f, 0.34f, 0.6f));
+            Anchor(line.transform, 0.04f, 0.848f, 0.96f, 0.852f);
+
+            // 正文
+            _body = MakeText(bg.transform, "Body", "", 20, TextColor, TextAlignmentOptions.TopLeft);
+            Anchor(_body.rectTransform, 0.04f, 0.10f, 0.96f, 0.83f);
+            _body.enableWordWrapping = true;
+            _body.lineSpacing = 6f;
+
+            // 底部提示
+            _hint = MakeText(bg.transform, "Hint", "", 15, DimColor, TextAlignmentOptions.BottomLeft);
+            Anchor(_hint.rectTransform, 0.04f, 0.015f, 0.96f, 0.075f);
+
+            _root.SetActive(false);
+            _visible = false;
+
+            _log.LogInfo($"[ui] 叠加层已构建，字体={FontStatus}");
+        }
+        catch (Exception e)
+        {
+            _log.LogError($"[ui] 构建失败: {e}");
+            _root = null;
+        }
+    }
+
+    private GameObject MakePanel(Transform parent, string name, Color color)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        var img = go.AddComponent<Image>();
+        img.color = color;
+        img.raycastTarget = false;
+        return go;
+    }
+
+    private void AddBorder(GameObject go)
+    {
+        var outline = go.AddComponent<Outline>();
+        outline.effectColor = BorderColor;
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+    }
+
+    private TextMeshProUGUI MakeText(Transform parent, string name, string text,
+                                     float size, Color color, TextAlignmentOptions align)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+
+        var t = go.AddComponent<TextMeshProUGUI>();
+        t.text = text;
+        t.fontSize = size;
+        t.color = color;
+        t.alignment = align;
+        t.raycastTarget = false;
+
+        if (_font != null) t.font = _font;
+
+        var rt = t.rectTransform;
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+
+        return t;
+    }
+
+    private static void Stretch(GameObject go, float x0, float y0, float x1, float y1)
+    {
+        var rt = go.GetComponent<RectTransform>();
+        if (rt == null) rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(x0, y0);
+        rt.anchorMax = new Vector2(x1, y1);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+    }
+
+    private static void Anchor(Component c, float x0, float y0, float x1, float y1)
+    {
+        var rt = c.GetComponent<RectTransform>();
+        if (rt == null) return;
+        rt.anchorMin = new Vector2(x0, y0);
+        rt.anchorMax = new Vector2(x1, y1);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+    }
+
+    /// <summary>取游戏用过的中文字体，保证汉字不会变成方块。</summary>
+    private TMP_FontAsset? FindGameFont()
+    {
+        // 1) ChangeFontByLanguage.fontZH（游戏专门给中文准备的）
+        try
+        {
+            var asm = AppDomain.CurrentDomain.GetAssemblies()
+                .FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
+            var t = asm?.GetType("ChangeFontByLanguage", false);
+            if (t != null)
+            {
+                var all = UnityEngine.Object.FindObjectsOfType(t);
+                foreach (var comp in all)
+                {
+                    var f = t.GetField("fontZH",
+                        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (f?.GetValue(comp) is TMP_FontAsset zh && zh != null)
+                    {
+                        _log.LogInfo($"[ui] 用游戏内中文字体: {zh.name}");
+                        return zh;
+                    }
+                }
+            }
+        }
+        catch (Exception e) { _log.LogWarning($"[ui] 取 fontZH 失败: {e.Message}"); }
+
+        // 2) 兜底：TMP 默认字体
+        try
+        {
+            if (TMP_Settings.defaultFontAsset != null)
+            {
+                _log.LogInfo($"[ui] 用 TMP 默认字体: {TMP_Settings.defaultFontAsset.name}");
+                return TMP_Settings.defaultFontAsset;
+            }
+        }
+        catch { }
+
+        _log.LogWarning("[ui] 没找到可用字体，中文可能显示为方块");
+        return null;
+    }
+
+    // ---------- 刷新 ----------
+
+    public void CycleZone(int delta)
+    {
+        if (_report == null || _report.Zones.Count == 0) return;
+        _zoneIndex = (_zoneIndex + delta + _report.Zones.Count) % _report.Zones.Count;
+        Refresh();
+    }
+
+    public void Refresh()
+    {
+        if (_report == null || _title == null || _body == null || _hint == null) return;
+
+        var r = _report;
+
+        _title.text = $"{r.ZoneName}";
+        _body.text = BuildBody(r);
+        _hint.text = "F8 关闭　　Q/E 切换区域";
+    }
+
+    private string BuildBody(GameSnapshot.Report r)
+    {
+        var sb = new System.Text.StringBuilder();
+
+        // 第一段：当前区域
+        sb.AppendLine($"<color=#8fdcd6>当前区域</color>　{r.ZoneName}　<color=#8c8a84>({r.Scene})</color>");
+        sb.AppendLine();
+
+        if (r.Zones.Count > 0)
+        {
+            var z = r.Zones[Mathf.Clamp(_zoneIndex, 0, r.Zones.Count - 1)];
+            var left = z.Total - z.Owned;
+            sb.AppendLine($"<color=#8fdcd6>{z.Name}</color>　{z.Owned}/{z.Total}" +
+                          (left > 0 ? $"　<color=#c9a227>还缺 {left}</color>" : "　<color=#6fae6f>已集齐</color>"));
+            sb.AppendLine();
+
+            if (z.Missing.Count > 0)
+            {
+                foreach (var m in z.Missing.Take(12))
+                    sb.AppendLine("　· " + m);
+                if (z.Missing.Count > 12)
+                    sb.AppendLine($"　<color=#8c8a84>…还有 {z.Missing.Count - 12} 项</color>");
+            }
+            else
+            {
+                sb.AppendLine("　<color=#6fae6f>这个区域已经全部收齐了</color>");
+            }
+            sb.AppendLine();
+        }
+
+        // 第二段：能力
+        sb.AppendLine($"<color=#8fdcd6>主线能力</color>　{r.Abilities.FindAll(a => a.Owned).Count}/{r.Abilities.Count}");
+        sb.AppendLine();
+        foreach (var a in r.Abilities)
+        {
+            sb.AppendLine(a.Owned
+                ? $"　<color=#6fae6f>✓</color> {a.Label}"
+                : $"　<color=#5a5852>○</color> {a.Label}");
+        }
+
+        return sb.ToString();
+    }
+}

@@ -20,7 +20,13 @@ namespace SilkLedger;
 public sealed class GameSnapshot
 {
     private readonly ManualLogSource _log;
-    public GameSnapshot(ManualLogSource log) => _log = log;
+    private readonly PinIndex? _pins;
+
+    public GameSnapshot(ManualLogSource log, PinIndex? pins = null)
+    {
+        _log = log;
+        _pins = pins;
+    }
 
     // 主线能力，顺序即大致推进顺序
     public static readonly (string Field, string Label)[] Abilities =
@@ -56,6 +62,16 @@ public sealed class GameSnapshot
         public bool Owned;
     }
 
+    public sealed class ZoneSummary
+    {
+        public string Zone = "";
+        public string Name = "";
+        public int Total;
+        public int Owned;
+        public readonly List<string> Missing = new();
+        public bool IsCurrent;
+    }
+
     public sealed class Report
     {
         public int Health, MaxHealth, Silk, SilkMax, Geo;
@@ -66,6 +82,7 @@ public sealed class GameSnapshot
         public string ZoneName = "";    // 中文名，如 深坞
         public readonly List<AbilityState> Abilities = new();
         public readonly List<ItemState> Items = new();
+        public readonly List<ZoneSummary> Zones = new();
         public string? NextAbility;
         public int CatalogFailures;
 
@@ -200,7 +217,49 @@ public sealed class GameSnapshot
         AddOrphans(r.Items, "Collectable", ownedCollect);
         AddOrphans(r.Items, "Relic", ownedRelics);
 
+        BuildZoneView(r);
         return r;
+    }
+
+    /// <summary>按区域聚合：每区共几个、已拥有几个、缺哪些。</summary>
+    private void BuildZoneView(Report r)
+    {
+        if (_pins == null) return;
+
+        // 把每个物品映射到它的区域（位置数据里才有区域信息）
+        var byZone = new Dictionary<string, ZoneSummary>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in r.Items)
+        {
+            var pin = _pins.Get(item.Id);
+            if (pin == null) continue;
+
+            if (!byZone.TryGetValue(pin.Zone, out var zs))
+            {
+                zs = new ZoneSummary { Zone = pin.Zone, Name = ZoneNames.Of(pin.Zone) };
+                byZone[pin.Zone] = zs;
+            }
+
+            zs.Total++;
+            if (item.Owned) zs.Owned++;
+            else zs.Missing.Add(string.IsNullOrEmpty(item.Display) ? item.Id : item.Display);
+        }
+
+        foreach (var zs in byZone.Values)
+        {
+            zs.IsCurrent = string.Equals(zs.Zone, r.Zone, StringComparison.OrdinalIgnoreCase);
+            zs.Missing.Sort();
+            r.Zones.Add(zs);
+        }
+
+        // 缺得少的排前面（更容易清完）
+        r.Zones.Sort((a, b) =>
+        {
+            if (a.IsCurrent != b.IsCurrent) return a.IsCurrent ? -1 : 1;
+            var am = a.Total - a.Owned;
+            var bm = b.Total - b.Owned;
+            return am.CompareTo(bm);
+        });
     }
 
     /// <summary>读 PlayerData.Xxx.RuntimeData 的 keys —— 这就是"已拥有"。</summary>
@@ -338,6 +397,20 @@ public sealed class GameSnapshot
             w.EndArray();
             w.EndObject();
         }
+
+        w.Key("zones").BeginArray();
+        foreach (var z in r.Zones)
+        {
+            w.BeginObject();
+            w.Prop("zone", z.Zone).Prop("name", z.Name);
+            w.Prop("total", z.Total).Prop("owned", z.Owned);
+            w.Prop("isCurrent", z.IsCurrent);
+            w.Key("missing").BeginArray();
+            foreach (var m in z.Missing) w.Str(m);
+            w.EndArray();
+            w.EndObject();
+        }
+        w.EndArray();
 
         w.EndObject();
         return w.ToString();
