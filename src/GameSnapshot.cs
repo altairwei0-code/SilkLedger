@@ -334,23 +334,40 @@ public sealed class GameSnapshot
         }
     }
 
-    /// <summary>场景名 → 区域中文名。查不到就原样返回。</summary>
+    /// <summary>
+    /// 场景名 → 区域枚举。优先走游戏的 GameMap（准确），失败则用场景名前缀推断。
+    /// 注意：GetMapZoneFromSceneName 是实例方法，必须先拿到 GameMap 实例。
+    /// </summary>
     private string ResolveZone(string scene)
     {
         if (string.IsNullOrEmpty(scene)) return "";
+
+        var tMap = T("GameMap");
+
+        // 1) 实例方法
         try
         {
-            var tMap = T("GameMap");
+            var map = Member(_gm, "gameMap")
+                      ?? UnityEngine.Object.FindObjectOfType(tMap!);
             var mi = tMap?.GetMethod("GetMapZoneFromSceneName",
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-            if (mi != null)
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (mi != null && map != null)
             {
-                var zone = mi.Invoke(null, new object[] { scene });
-                if (zone != null) return zone.ToString() ?? "";
+                var zone = mi.Invoke(map, new object[] { scene });
+                if (zone != null)
+                {
+                    var s = zone.ToString();
+                    if (!string.IsNullOrEmpty(s) && s != "NONE") return s;
+                }
             }
         }
-        catch { }
-        return scene;
+        catch (Exception e)
+        {
+            _log.LogWarning($"[snap] GetMapZoneFromSceneName 失败: {e.InnerException?.Message ?? e.Message}");
+        }
+
+        // 2) 兜底：场景名前缀推断
+        return ZoneNames.FromScene(scene);
     }
 
     // ---------- 输出 ----------

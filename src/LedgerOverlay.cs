@@ -48,12 +48,36 @@ public sealed class LedgerOverlay
 
     public void Toggle()
     {
-        if (_root == null) Build();
+        // 字体可能要到进存档后才就绪，所以每次打开都重试一次
+        if (_root == null)
+        {
+            _font = FindGameFont();
+            Build();
+        }
+        else if (_font == null)
+        {
+            var f = FindGameFont();
+            if (f != null)
+            {
+                _font = f;
+                ApplyFont();
+            }
+        }
+
         if (_root == null) return;
 
         _visible = !_visible;
         _root.SetActive(_visible);
         if (_visible) Refresh();
+    }
+
+    /// <summary>字体迟到时补上。</summary>
+    private void ApplyFont()
+    {
+        if (_font == null || _root == null) return;
+        foreach (var t in _root.GetComponentsInChildren<TextMeshProUGUI>(true))
+            t.font = _font;
+        _log.LogInfo($"[ui] 补用字体 {_font.name}");
     }
 
     // ---------- 构建 ----------
@@ -62,7 +86,7 @@ public sealed class LedgerOverlay
     {
         try
         {
-            _font = FindGameFont();
+            _font ??= FindGameFont();
 
             _root = new GameObject("SilkLedgerOverlay");
             UnityEngine.Object.DontDestroyOnLoad(_root);
@@ -171,38 +195,87 @@ public sealed class LedgerOverlay
         rt.offsetMax = Vector2.zero;
     }
 
-    /// <summary>取游戏用过的中文字体，保证汉字不会变成方块。</summary>
+    /// <summary>
+    /// 取游戏用过的中文字体，保证汉字不会变成方块。
+    /// 按可靠性从高到低依次尝试：
+    ///   1. FontManager.fallbacks 里的 TextMeshProFontFallback.font（游戏当前语言实际启用的字体）
+    ///   2. 场景里任意 ChangeFontByLanguage.fontZH
+    ///   3. 场景里任意 TMP_Text 的 font
+    ///   4. TMP_Settings.defaultFontAsset
+    /// </summary>
     private TMP_FontAsset? FindGameFont()
     {
-        // 1) ChangeFontByLanguage.fontZH（游戏专门给中文准备的）
+        var asm = AppDomain.CurrentDomain.GetAssemblies()
+            .FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
+
+        // 1) FontManager.fallbacks —— 最可靠，就是游戏当前渲染用的那份
         try
         {
-            var asm = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
+            var tFM = asm?.GetType("FontManager", false);
+            var inst = tFM?.GetProperty("instance",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+            var fallbacks = inst != null
+                ? tFM!.GetField("fallbacks",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(inst)
+                : null;
+
+            if (fallbacks is System.Collections.IEnumerable en)
+            {
+                foreach (var fb in en)
+                {
+                    if (fb == null) continue;
+                    var f = fb.GetType().GetField("font",
+                        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (f?.GetValue(fb) is TMP_FontAsset font && font != null)
+                    {
+                        _log.LogInfo($"[ui] 字体来源: FontManager.fallbacks → {font.name}");
+                        return font;
+                    }
+                }
+            }
+        }
+        catch (Exception e) { _log.LogWarning($"[ui] FontManager 路径失败: {e.Message}"); }
+
+        // 2) ChangeFontByLanguage.fontZH
+        try
+        {
             var t = asm?.GetType("ChangeFontByLanguage", false);
             if (t != null)
             {
-                var all = UnityEngine.Object.FindObjectsOfType(t);
-                foreach (var comp in all)
+                foreach (var comp in UnityEngine.Object.FindObjectsOfType(t))
                 {
                     var f = t.GetField("fontZH",
                         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
                     if (f?.GetValue(comp) is TMP_FontAsset zh && zh != null)
                     {
-                        _log.LogInfo($"[ui] 用游戏内中文字体: {zh.name}");
+                        _log.LogInfo($"[ui] 字体来源: ChangeFontByLanguage.fontZH → {zh.name}");
                         return zh;
                     }
                 }
             }
         }
-        catch (Exception e) { _log.LogWarning($"[ui] 取 fontZH 失败: {e.Message}"); }
+        catch (Exception e) { _log.LogWarning($"[ui] fontZH 路径失败: {e.Message}"); }
 
-        // 2) 兜底：TMP 默认字体
+        // 3) 场景里任意 TMP 文本所用的字体
+        try
+        {
+            foreach (var txt in UnityEngine.Object.FindObjectsOfType<TextMeshProUGUI>())
+            {
+                if (txt != null && txt.font != null)
+                {
+                    _log.LogInfo($"[ui] 字体来源: 场景 TMP 文本 → {txt.font.name}");
+                    return txt.font;
+                }
+            }
+        }
+        catch (Exception e) { _log.LogWarning($"[ui] TMP 扫描失败: {e.Message}"); }
+
+        // 4) TMP 默认
         try
         {
             if (TMP_Settings.defaultFontAsset != null)
             {
-                _log.LogInfo($"[ui] 用 TMP 默认字体: {TMP_Settings.defaultFontAsset.name}");
+                _log.LogInfo($"[ui] 字体来源: TMP 默认 → {TMP_Settings.defaultFontAsset.name}");
                 return TMP_Settings.defaultFontAsset;
             }
         }

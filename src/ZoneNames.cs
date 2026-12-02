@@ -62,4 +62,52 @@ public static class ZoneNames
         if (string.IsNullOrWhiteSpace(zone)) return "未知区域";
         return Map.TryGetValue(zone, out var v) ? v : zone;
     }
+
+    /// <summary>场景名前缀 → 区域枚举。游戏自己查不到时的兜底。</summary>
+    private static readonly (string Prefix, string Zone)[] ScenePrefixes =
+    {
+        ("Bone_East", "PATH_OF_BONE"),
+        ("Abandoned",  "BONETOWN"),
+        ("Aqueduct",   "AQUEDUCT"),
+        ("Arborium",   "ARBORIUM"),
+        ("Aspid",      "SHELLWOOD_THICKET"),
+        ("Ant",        "HUNTERS_NEST"),
+        ("Bell",       "BELLTOWN"),
+        ("Bone",       "PATH_OF_BONE"),
+        ("Clover",     "CLOVER"),
+        ("Cog",        "COG_CORE"),
+        ("Coral",      "RED_CORAL_GORGE"),
+        ("Cradle",     "CRADLE"),
+        ("Crawl",      "CRAWLSPACE"),
+        ("Dock",       "DOCKS"),
+        ("Dust",       "DUSTPENS"),
+        ("Gloom",      "GLOOM"),
+        ("Greymoor",   "GREYMOOR"),
+        ("Hang",       "HANG"),
+        ("Judge",      "JUDGE_STEPS"),
+        ("Library",    "LIBRARY"),
+        ("Memory",     "MEMORY"),
+        ("Moss",       "MOSS_CAVE"),
+        ("Peak",       "PEAK"),
+        ("Shadow",     "SWAMP"),
+        ("Shellwood",  "SHELLWOOD_THICKET"),
+        ("Slab",       "THE_SLAB"),
+        ("Song",       "CITY_OF_SONG"),
+        ("Tut",        "PATH_OF_BONE"),
+        ("Under",      "UNDERSTORE"),
+        ("Ward",       "WARD"),
+        ("Weave",      "WEAVER_SHRINE"),
+        ("Wilds",      "WILDS"),
+        ("Wisp",       "WISP"),
+        ("Abyss",      "ABYSS"),
+    };
+
+    /// <summary>从场景名推断区域枚举；推断不出就返回场景名本身。</summary>
+    public static string FromScene(string scene)
+    {
+        foreach (var (prefix, zone) in ScenePrefixes)
+            if (scene.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return zone;
+        return scene;
+    }
 }
