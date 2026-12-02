@@ -26,6 +26,7 @@ public sealed class Route
     }
 
     private readonly List<Step> _steps = new();
+    public IReadOnlyList<Step> Steps => _steps;
     public int Count => _steps.Count;
 
     public static Route? Load(string path, ManualLogSource log)

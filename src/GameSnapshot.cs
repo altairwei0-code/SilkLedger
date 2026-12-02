@@ -62,6 +62,8 @@ public sealed class GameSnapshot
         public string Display = "";
         public string Kind = "";
         public bool Owned;
+        /// <summary>游戏内的图标精灵，渲染时用</summary>
+        public UnityEngine.Sprite? Icon;
     }
 
     public sealed class ZoneSummary
@@ -70,7 +72,7 @@ public sealed class GameSnapshot
         public string Name = "";
         public int Total;
         public int Owned;
-        public readonly List<string> Missing = new();
+        public readonly List<ItemState> Missing = new();
         public bool IsCurrent;
     }
 
@@ -285,13 +287,13 @@ public sealed class GameSnapshot
 
             zs.Total++;
             if (item.Owned) zs.Owned++;
-            else zs.Missing.Add(string.IsNullOrEmpty(item.Display) ? item.Id : item.Display);
+            else zs.Missing.Add(item);
         }
 
         foreach (var zs in byZone.Values)
         {
             zs.IsCurrent = string.Equals(zs.Zone, r.Zone, StringComparison.OrdinalIgnoreCase);
-            zs.Missing.Sort();
+            zs.Missing.Sort((a, b) => string.Compare(a.Display, b.Display, StringComparison.Ordinal));
             r.Zones.Add(zs);
         }
 
@@ -401,7 +403,21 @@ public sealed class GameSnapshot
     /// </summary>
     private string LocalisedName(object item, string fallback)
     {
-        // 1. LocalisedString.displayName
+        // 1. 游戏自带的 GetDisplayName —— 它内部会走本地化
+        try
+        {
+            var mi = item.GetType().GetMethod("GetDisplayName",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (mi != null)
+            {
+                var ps = mi.GetParameters();
+                var v = mi.Invoke(item, ps.Length == 1 ? new object?[] { false } : null);
+                if (v is string s && !string.IsNullOrWhiteSpace(s)) return s;
+            }
+        }
+        catch { }
+
+        // 2. LocalisedString.displayName 手动查表
         try
         {
             var ls = Member(item, "displayName");
@@ -415,7 +431,7 @@ public sealed class GameSnapshot
         }
         catch { }
 
-        // 2. CollectableItemRelicType.typeName
+        // 3. CollectableItemRelicType.typeName
         try
         {
             var ls = Member(item, "typeName");
@@ -489,9 +505,25 @@ public sealed class GameSnapshot
         }
 
         var n2 = 0;
+        var typeLogged = false;
         foreach (var item in list)
         {
             if (item == null) continue;
+
+            // 首次遇到时把对象的真实形状打出来，方便定位本地化字段
+            if (!typeLogged)
+            {
+                typeLogged = true;
+                var ty = item.GetType();
+                var fields = new List<string>();
+                for (var c = ty; c != null && c != typeof(object); c = c.BaseType)
+                {
+                    foreach (var f in c.GetFields(BindingFlags.Public | BindingFlags.NonPublic |
+                                                   BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                        fields.Add($"{f.Name}:{f.FieldType.Name}");
+                }
+                _log.LogInfo($"[snap] {kind} 元素类型 {ty.Name} 字段: {string.Join(" ", fields.Take(24))}");
+            }
 
             // 内部 ID：Unity 对象名优先，它是游戏真实标识（如 "Silk Snare"）
             var id = Member(item, "name") as string
@@ -506,12 +538,63 @@ public sealed class GameSnapshot
             var isOwned = owned.Contains(id) || owned.Contains(display)
                           || ownedNorm.Contains(Norm(id)) || ownedNorm.Contains(Norm(display));
 
-            r.Items.Add(new ItemState { Id = id, Display = display, Kind = kind, Owned = isOwned });
+            r.Items.Add(new ItemState
+            {
+                Id = id,
+                Display = display,
+                Kind = kind,
+                Owned = isOwned,
+                Icon = GrabIcon(item),
+            });
             n2++;
         }
 
         var hit = r.Items.Count(i => i.Kind == kind && i.Owned);
         _log.LogInfo($"[snap] {kind} 目录 {n2} 条，其中已拥有 {hit}（拥有集合 {owned.Count} 条）");
+    }
+
+    /// <summary>
+    /// 取物品图标。不同类字段名不同，按优先级试。
+    /// 这些都是游戏内的 Sprite，无需外部图片资源。
+    /// </summary>
+    private static UnityEngine.Sprite? GrabIcon(object item)
+    {
+        const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+
+        // 1) 游戏自带的 GetIcon() / GetInventorySprite()
+        foreach (var (method, arg) in new (string, object?)[]
+                 {
+                     ("GetIcon", false),
+                     ("GetInventorySprite", null),
+                 })
+        {
+            try
+            {
+                var mi = item.GetType().GetMethod(method, F);
+                if (mi == null) continue;
+                var ps = mi.GetParameters();
+                var v = mi.Invoke(item, ps.Length == 1 ? new[] { arg } : null);
+                if (v is UnityEngine.Sprite s && s != null) return s;
+            }
+            catch { }
+        }
+
+        // 2) 字段直读
+        foreach (var name in new[]
+                 {
+                     "tinyIcon", "icon", "typeIcon",
+                     "inventorySprite", "hudSprite",
+                 })
+        {
+            try
+            {
+                var v = Member(item, name);
+                if (v is UnityEngine.Sprite sp && sp != null) return sp;
+            }
+            catch { }
+        }
+
+        return null;
     }
 
     private void AddOrphans(List<ItemState> items, string kind, HashSet<string> owned)
@@ -640,7 +723,7 @@ public sealed class GameSnapshot
             w.Prop("total", z.Total).Prop("owned", z.Owned);
             w.Prop("isCurrent", z.IsCurrent);
             w.Key("missing").BeginArray();
-            foreach (var m in z.Missing) w.Str(m);
+            foreach (var m in z.Missing) w.Str(m.Display);
             w.EndArray();
             w.EndObject();
         }
