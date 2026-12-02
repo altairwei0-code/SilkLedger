@@ -1,0 +1,100 @@
+[
+  {
+    "step": 1,
+    "field": "hasNeedleThrow",
+    "name": "丝线投掷",
+    "zone": "PATH_OF_BONE",
+    "hint": "开局即可使用，教程后自动获得"
+  },
+  {
+    "step": 2,
+    "field": "hasQuill",
+    "name": "羽笔",
+    "zone": "PATH_OF_BONE",
+    "hint": "骨镇或苔穴的制图师处购买，用于标记地图"
+  },
+  {
+    "step": 3,
+    "field": "hasDash",
+    "name": "疾冲",
+    "zone": "DOCKS",
+    "hint": "深坞区域，需先打通一段平台挑战"
+  },
+  {
+    "step": 4,
+    "field": "hasWalljump",
+    "name": "攀墙跃",
+    "zone": "DOCKS",
+    "hint": "深坞或寂石监狱一带，可蹬墙跳"
+  },
+  {
+    "step": 5,
+    "field": "hasBrolly",
+    "name": "飘浮斗篷",
+    "zone": "GREYMOOR",
+    "hint": "灰沼区域，按住跳跃可滑翔"
+  },
+  {
+    "step": 6,
+    "field": "hasHarpoonDash",
+    "name": "钩索冲刺",
+    "zone": "WEAVER_SHRINE",
+    "hint": "织巢区域，可勾住远处并拉近"
+  },
+  {
+    "step": 7,
+    "field": "hasChargeSlash",
+    "name": "蓄力斩",
+    "zone": "CITY_OF_SONG",
+    "hint": "咏歌之城一带"
+  },
+  {
+    "step": 8,
+    "field": "hasNeedolin",
+    "name": "丝弦琴",
+    "zone": "CITY_OF_SONG",
+    "hint": "咏歌之城，用于奏鸣机关"
+  },
+  {
+    "step": 9,
+    "field": "hasSilkSpecial",
+    "name": "丝之技艺",
+    "zone": "CITY_OF_SONG",
+    "hint": "咏歌之城"
+  },
+  {
+    "step": 10,
+    "field": "hasParry",
+    "name": "格挡",
+    "zone": "HANG",
+    "hint": "高庭 / 绞刑场一带"
+  },
+  {
+    "step": 11,
+    "field": "hasSilkBomb",
+    "name": "丝爆弹",
+    "zone": "CITY_OF_SONG",
+    "hint": "咏歌之城或周边"
+  },
+  {
+    "step": 12,
+    "field": "hasSilkCharge",
+    "name": "丝充能",
+    "zone": "CITY_OF_SONG",
+    "hint": "咏歌之城"
+  },
+  {
+    "step": 13,
+    "field": "hasSuperJump",
+    "name": "超级跳",
+    "zone": "ABYSS",
+    "hint": "深渊相关流程"
+  },
+  {
+    "step": 14,
+    "field": "hasThreadSphere",
+    "name": "丝球",
+    "zone": "WEAVER_SHRINE",
+    "hint": "织巢"
+  }
+]

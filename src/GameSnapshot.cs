@@ -21,11 +21,13 @@ public sealed class GameSnapshot
 {
     private readonly ManualLogSource _log;
     private readonly PinIndex? _pins;
+    private readonly Route? _route;
 
-    public GameSnapshot(ManualLogSource log, PinIndex? pins = null)
+    public GameSnapshot(ManualLogSource log, PinIndex? pins = null, Route? route = null)
     {
         _log = log;
         _pins = pins;
+        _route = route;
     }
 
     // 主线能力，顺序即大致推进顺序
@@ -84,6 +86,7 @@ public sealed class GameSnapshot
         public readonly List<ItemState> Items = new();
         public readonly List<ZoneSummary> Zones = new();
         public string? NextAbility;
+        public Route.Step? NextStep;
         public int CatalogFailures;
 
         public int Owned(string k) => Items.Count(i => i.Kind == k && i.Owned);
@@ -199,7 +202,17 @@ public sealed class GameSnapshot
 
         foreach (var (f, l) in Abilities)
             r.Abilities.Add(new AbilityState { Field = f, Label = l, Owned = PBool(f) });
-        r.NextAbility = r.Abilities.FirstOrDefault(a => !a.Owned)?.Label;
+
+        // 用流程表算出"下一步"，比简单取第一个 false 更准（顺序是攻略知识）
+        if (_route != null)
+        {
+            r.NextStep = _route.Evaluate(r.Abilities);
+            r.NextAbility = r.NextStep?.Name;
+        }
+        else
+        {
+            r.NextAbility = r.Abilities.FirstOrDefault(a => !a.Owned)?.Label;
+        }
 
         // 先取已拥有集合，再和全集比对
         var ownedTools = OwnedIds("Tools");
@@ -384,6 +397,16 @@ public sealed class GameSnapshot
         w.Prop("completionPercent", r.CompletionPercent);
         w.Prop("playTimeSeconds", r.PlayTime);
         w.Prop("nextAbility", r.NextAbility);
+        if (r.NextStep != null)
+        {
+            w.Key("nextStep").BeginObject();
+            w.Prop("step", r.NextStep.Index).Prop("name", r.NextStep.Name)
+             .Prop("zone", r.NextStep.Zone)
+             .Prop("zoneName", ZoneNames.Of(r.NextStep.Zone))
+             .Prop("hint", r.NextStep.Hint);
+            w.EndObject();
+        }
+        else w.Key("nextStep").Null();
         w.Prop("catalogFailures", r.CatalogFailures);
 
         w.Key("abilities").BeginArray();

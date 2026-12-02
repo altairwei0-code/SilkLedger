@@ -19,6 +19,7 @@ public sealed class LedgerOverlay
 {
     private readonly ManualLogSource _log;
     private GameSnapshot.Report? _report;
+    private Route? _route;
 
     private GameObject? _root;
     private Canvas? _canvas;
@@ -41,6 +42,12 @@ public sealed class LedgerOverlay
     public LedgerOverlay(ManualLogSource log) => _log = log;
 
     public void SetReport(GameSnapshot.Report r) => _report = r;
+
+    public void SetRoute(Route? route)
+    {
+        _route = route;
+        if (route != null && _report != null) route.Evaluate(_report.Abilities);
+    }
 
     public bool IsShown => _visible && _root != null;
 
@@ -337,13 +344,22 @@ public sealed class LedgerOverlay
         }
 
         // 第二段：能力
+        sb.AppendLine();
         sb.AppendLine($"<color=#8fdcd6>主线能力</color>　{r.Abilities.FindAll(a => a.Owned).Count}/{r.Abilities.Count}");
         sb.AppendLine();
-        foreach (var a in r.Abilities)
+
+        if (_route != null && _route.Count > 0)
         {
-            sb.AppendLine(a.Owned
-                ? $"　<color=#6fae6f>✓</color> {a.Label}"
-                : $"　<color=#5a5852>○</color> {a.Label}");
+            sb.Append(_route.Render());
+        }
+        else
+        {
+            foreach (var a in r.Abilities)
+            {
+                sb.AppendLine(a.Owned
+                    ? $"　<color=#6fae6f>✓</color> {a.Label}"
+                    : $"　<color=#5a5852>○</color> {a.Label}");
+            }
         }
 
         return sb.ToString();

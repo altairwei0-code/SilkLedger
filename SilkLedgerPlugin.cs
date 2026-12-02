@@ -11,6 +11,7 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
 {
     private GameSnapshot _snapshot = null!;
     private PinIndex? _pins;
+    private Route? _route;
     private LedgerOverlay _overlay = null!;
     private ConfigEntry<KeyCode> _dumpKey = null!;
     private ConfigEntry<KeyCode> _overlayKey = null!;
@@ -28,9 +29,11 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
         // 位置数据放在插件自己目录下
         var dataDir = Path.Combine(Path.GetDirectoryName(Info.Location) ?? ".", "data");
         _pins = PinIndex.Load(Path.Combine(dataDir, "pins.json"), Logger);
+        _route = Route.Load(Path.Combine(dataDir, "route.json"), Logger);
 
-        _snapshot = new GameSnapshot(Logger, _pins);
+        _snapshot = new GameSnapshot(Logger, _pins, _route);
         _overlay = new LedgerOverlay(Logger);
+        _overlay.SetRoute(_route);
 
         _dumpKey = Config.Bind("General", "Dump Key", KeyCode.F9,
             "手动导出当前进度到 snapshot.json");
