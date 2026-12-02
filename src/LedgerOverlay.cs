@@ -30,14 +30,16 @@ public sealed class LedgerOverlay
 
     private bool _visible;
     private int _zoneIndex;
+    private bool _asciiFallback;
 
-    // 丝之歌的配色：暗底、暖白字、青色高亮
-    private static readonly Color BgColor = new(0.04f, 0.05f, 0.06f, 0.93f);
-    private static readonly Color PanelColor = new(0.08f, 0.09f, 0.11f, 0.96f);
-    private static readonly Color TextColor = new(0.88f, 0.86f, 0.80f, 1f);
-    private static readonly Color DimColor = new(0.55f, 0.54f, 0.50f, 1f);
-    private static readonly Color AccentColor = new(0.45f, 0.85f, 0.82f, 1f);
-    private static readonly Color BorderColor = new(0.30f, 0.32f, 0.34f, 0.85f);
+    // 丝之歌配色：暗底、暖白字、青色高亮。
+    // alpha 压到 0.5 左右，能看清字但不至于挡住游戏画面。
+    private static readonly Color BgColor = new(0.03f, 0.04f, 0.05f, 0.50f);
+    private static readonly Color PanelColor = new(0.08f, 0.09f, 0.11f, 0.55f);
+    private static readonly Color TextColor = new(0.92f, 0.90f, 0.84f, 1f);
+    private static readonly Color DimColor = new(0.62f, 0.60f, 0.56f, 1f);
+    private static readonly Color AccentColor = new(0.48f, 0.88f, 0.85f, 1f);
+    private static readonly Color BorderColor = new(0.35f, 0.38f, 0.40f, 0.40f);
 
     public LedgerOverlay(ManualLogSource log) => _log = log;
 
@@ -147,35 +149,44 @@ public sealed class LedgerOverlay
             scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.matchWidthOrHeight = 0.5f;
 
-            // 背板
+            // 背板：靠右、窄，只占右上角一块，不遮住画面中央和角色
             var bg = MakePanel(_root.transform, "Bg", BgColor);
-            Stretch(bg, 0.18f, 0.10f, 0.82f, 0.90f);
+            Stretch(bg, 0.615f, 0.18f, 0.968f, 0.845f);
             AddBorder(bg);
+
             // 标题
-            _title = MakeText(bg.transform, "Title", "", 30, AccentColor, TextAlignmentOptions.TopLeft);
-            Anchor(_title.rectTransform, 0.04f, 0.86f, 0.96f, 0.97f);
+            _title = MakeText(bg.transform, "Title", "", 20, AccentColor, TextAlignmentOptions.TopLeft);
+            Anchor(_title.rectTransform, 0.06f, 0.92f, 0.96f, 0.985f);
 
             // 分隔线
-            var line = MakePanel(bg.transform, "Divider", new Color(0.30f, 0.32f, 0.34f, 0.6f));
-            Anchor(line.transform, 0.04f, 0.848f, 0.96f, 0.852f);
+            var line = MakePanel(bg.transform, "Divider", new Color(0.35f, 0.38f, 0.40f, 0.30f));
+            Anchor(line.transform, 0.06f, 0.912f, 0.94f, 0.915f);
 
             // 正文
-            _body = MakeText(bg.transform, "Body", "", 18, TextColor, TextAlignmentOptions.TopLeft);
-            Anchor(_body.rectTransform, 0.04f, 0.10f, 0.96f, 0.83f);
-            _body.lineSpacing = 4f;
+            _body = MakeText(bg.transform, "Body", "", 14, TextColor, TextAlignmentOptions.TopLeft);
+            Anchor(_body.rectTransform, 0.06f, 0.075f, 0.94f, 0.902f);
+            _body.lineSpacing = 1f;
             _body.overflowMode = TextOverflowModes.Truncate;
             // 新版本 TMP 把 enableWordWrapping 换成 textWrappingMode 了，
             // 用反射设，两边都能兼容
             EnableWrapping(_body);
 
             // 底部提示
-            _hint = MakeText(bg.transform, "Hint", "", 15, DimColor, TextAlignmentOptions.BottomLeft);
-            Anchor(_hint.rectTransform, 0.04f, 0.015f, 0.96f, 0.075f);
+            _hint = MakeText(bg.transform, "Hint", "", 11, DimColor, TextAlignmentOptions.BottomLeft);
+            Anchor(_hint.rectTransform, 0.06f, 0.012f, 0.94f, 0.065f);
 
             _root.SetActive(false);
             _visible = false;
 
             _log.LogInfo($"[ui] 叠加层已构建，字体={FontStatus}");
+
+            // 字体完全取不到时，中文必然不显示。宁可显示拼音/英文，
+            // 也不能给一个空白面板
+            if (_font == null)
+            {
+                _asciiFallback = true;
+                _log.LogWarning("[ui] 启用 ASCII 降级模式（面板将显示英文标签）");
+            }
         }
         catch (Exception e)
         {
@@ -247,22 +258,23 @@ public sealed class LedgerOverlay
 
     /// <summary>
     /// 取游戏用过的中文字体，保证汉字不会变成方块。
-    /// 按可靠性从高到低依次尝试：
-    ///   1. FontManager.fallbacks 里的 TextMeshProFontFallback.font（游戏当前语言实际启用的字体）
-    ///   2. 场景里任意 ChangeFontByLanguage.fontZH
-    ///   3. 场景里任意 TMP_Text 的 font
-    ///   4. TMP_Settings.defaultFontAsset
+    /// 按可靠性从高到低依次尝试，每一步都记日志方便排查：
+    ///   1. FontManager.fallbacks 里的 TextMeshProFontFallback.font
+    ///   2. 场景里任意 TMP_Text 正在用的 font（HUD 文字一定用对了字体）
+    ///   3. Resources.FindObjectsOfTypeAll&lt;TMP_FontAsset&gt;() 里挑中文字体
+    ///   4. ChangeFontByLanguage.fontZH
+    ///   5. TMP_Settings.defaultFontAsset
     /// </summary>
     private TMP_FontAsset? FindGameFont()
     {
         var asm = AppDomain.CurrentDomain.GetAssemblies()
             .FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
 
-        // 1) FontManager.fallbacks —— 最可靠，就是游戏当前渲染用的那份
+        // 1) FontManager.fallbacks
         try
         {
             var tFM = asm?.GetType("FontManager", false);
-            var inst = tFM?.GetProperty("instance",
+            var inst = tFM?.GetField("instance",
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
             var fallbacks = inst != null
                 ? tFM!.GetField("fallbacks",
@@ -282,17 +294,67 @@ public sealed class LedgerOverlay
                         return font;
                     }
                 }
+                _log.LogInfo("[ui] FontManager.fallbacks 存在但无可用字体");
             }
+            else _log.LogInfo("[ui] FontManager.fallbacks 为空");
         }
         catch (Exception e) { _log.LogWarning($"[ui] FontManager 路径失败: {e.Message}"); }
 
-        // 2) ChangeFontByLanguage.fontZH
+        // 2) 场景里任意 TMP_Text（含未激活的）正在用的字体
+        try
+        {
+            var all = Resources.FindObjectsOfTypeAll<TMP_Text>();
+            foreach (var txt in all)
+            {
+                if (txt == null) continue;
+                var f = txt.font;
+                if (f != null)
+                {
+                    _log.LogInfo($"[ui] 字体来源: 场景 TMP_Text({txt.name}) → {f.name}");
+                    return f;
+                }
+            }
+            _log.LogInfo($"[ui] 场景里 TMP_Text 共 {all?.Length ?? 0} 个，都没设字体");
+        }
+        catch (Exception e) { _log.LogWarning($"[ui] TMP_Text 扫描失败: {e.Message}"); }
+
+        // 3) 所有已加载的 TMP_FontAsset，优先挑中文字体
+        try
+        {
+            var fonts = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
+            _log.LogInfo($"[ui] 已加载 TMP_FontAsset 共 {fonts?.Length ?? 0} 个");
+            if (fonts != null && fonts.Length > 0)
+            {
+                TMP_FontAsset? fallbackPick = null;
+                foreach (var f in fonts)
+                {
+                    if (f == null) continue;
+                    var n = f.name.ToLowerInvariant();
+                    if (n.Contains("zh") || n.Contains("chinese") || n.Contains("_sc") || n.Contains("cn"))
+                    {
+                        _log.LogInfo($"[ui] 字体来源: 中文字体资产 → {f.name}");
+                        return f;
+                    }
+                    fallbackPick ??= f;
+                }
+                if (fallbackPick != null)
+                {
+                    _log.LogInfo($"[ui] 字体来源: 任意字体资产 → {fallbackPick.name}");
+                    return fallbackPick;
+                }
+            }
+        }
+        catch (Exception e) { _log.LogWarning($"[ui] 字体资产扫描失败: {e.Message}"); }
+
+        // 4) ChangeFontByLanguage.fontZH
         try
         {
             var t = asm?.GetType("ChangeFontByLanguage", false);
             if (t != null)
             {
-                foreach (var comp in UnityEngine.Object.FindObjectsOfType(t))
+                var comps = Resources.FindObjectsOfTypeAll(t);
+                _log.LogInfo($"[ui] ChangeFontByLanguage 实例数 {comps?.Length ?? 0}");
+                foreach (var comp in comps)
                 {
                     var f = t.GetField("fontZH",
                         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
@@ -306,32 +368,20 @@ public sealed class LedgerOverlay
         }
         catch (Exception e) { _log.LogWarning($"[ui] fontZH 路径失败: {e.Message}"); }
 
-        // 3) 场景里任意 TMP 文本所用的字体
+        // 5) TMP 默认
         try
         {
-            foreach (var txt in UnityEngine.Object.FindObjectsOfType<TextMeshProUGUI>())
+            var def = TMP_Settings.defaultFontAsset;
+            if (def != null)
             {
-                if (txt != null && txt.font != null)
-                {
-                    _log.LogInfo($"[ui] 字体来源: 场景 TMP 文本 → {txt.font.name}");
-                    return txt.font;
-                }
+                _log.LogInfo($"[ui] 字体来源: TMP 默认 → {def.name}");
+                return def;
             }
+            _log.LogInfo("[ui] TMP_Settings.defaultFontAsset 为空");
         }
-        catch (Exception e) { _log.LogWarning($"[ui] TMP 扫描失败: {e.Message}"); }
+        catch (Exception e) { _log.LogWarning($"[ui] 读 TMP 默认失败: {e.Message}"); }
 
-        // 4) TMP 默认
-        try
-        {
-            if (TMP_Settings.defaultFontAsset != null)
-            {
-                _log.LogInfo($"[ui] 字体来源: TMP 默认 → {TMP_Settings.defaultFontAsset.name}");
-                return TMP_Settings.defaultFontAsset;
-            }
-        }
-        catch { }
-
-        _log.LogWarning("[ui] 没找到可用字体，中文可能显示为方块");
+        _log.LogWarning("[ui] 五条路径都取不到字体");
         return null;
     }
 
@@ -358,9 +408,11 @@ public sealed class LedgerOverlay
         try
         {
             var r = _report;
-            _title.text = r.ZoneName;
+            _title.text = _asciiFallback ? r.Zone : r.ZoneName;
             _body.text = BuildBody(r);
-            _hint.text = "F8 关闭　　Q/E 切换区域";
+            _hint.text = _asciiFallback
+                ? "F8 close   Q/E switch zone"
+                : "F8 关闭　　Q/E 切换区域";
         }
         catch (Exception e)
         {
@@ -373,55 +425,66 @@ public sealed class LedgerOverlay
         var sb = new System.Text.StringBuilder();
 
         // 第一段：当前区域
-        sb.AppendLine($"<color=#8fdcd6>当前区域</color>　{r.ZoneName}　<color=#8c8a84>({r.Scene})</color>");
+        sb.AppendLine(A($"当前区域　{r.ZoneName}　({r.Scene})",
+                        $"ZONE  {r.Zone}  ({r.Scene})", "#8fdcd6"));
         sb.AppendLine();
 
         if (r.Zones.Count > 0)
         {
             var z = r.Zones[Mathf.Clamp(_zoneIndex, 0, r.Zones.Count - 1)];
             var left = z.Total - z.Owned;
-            sb.AppendLine($"<color=#8fdcd6>{z.Name}</color>　{z.Owned}/{z.Total}" +
-                          (left > 0 ? $"　<color=#c9a227>还缺 {left}</color>" : "　<color=#6fae6f>已集齐</color>"));
+
+            sb.AppendLine(A($"{z.Name}　{z.Owned}/{z.Total}　" +
+                            (left > 0 ? $"还缺 {left}" : "已集齐"),
+                            $"{z.Zone}  {z.Owned}/{z.Total}  " +
+                            (left > 0 ? $"missing {left}" : "complete"), "#8fdcd6"));
             sb.AppendLine();
 
             if (z.Missing.Count > 0)
             {
-                foreach (var m in z.Missing.Take(10))
-                    sb.AppendLine("　· " + m);
-                if (z.Missing.Count > 10)
-                    sb.AppendLine($"　<color=#8c8a84>…还有 {z.Missing.Count - 10} 项</color>");
+                foreach (var m in z.Missing.Take(8))
+                    sb.AppendLine(" · " + m);
+                if (z.Missing.Count > 8)
+                    sb.AppendLine($"  ... and {z.Missing.Count - 8} more");
             }
             else
             {
-                sb.AppendLine("　<color=#6fae6f>这个区域已经全部收齐了</color>");
+                sb.AppendLine(A("  这个区域已经全部收齐了", "  all collected"));
             }
 
-            // 有位置数据的物品才计入区域统计，其余单独提示，避免“总数偏小”误导
             if (r.UnmappedItems > 0)
-                sb.AppendLine($"　<color=#5a5852>（另有 {r.UnmappedItems} 件缺位置数据，未计入）</color>");
+                sb.AppendLine(A($"  （另有 {r.UnmappedItems} 件缺位置数据）",
+                                $"  (+{r.UnmappedItems} items without location)"));
 
             sb.AppendLine();
         }
 
         // 第二段：能力
-        sb.AppendLine();
-        sb.AppendLine($"<color=#8fdcd6>主线能力</color>　{r.Abilities.FindAll(a => a.Owned).Count}/{r.Abilities.Count}");
+        var ownedCount = r.Abilities.FindAll(a => a.Owned).Count;
+        sb.AppendLine(A($"主线能力　{ownedCount}/{r.Abilities.Count}",
+                        $"ABILITIES  {ownedCount}/{r.Abilities.Count}", "#8fdcd6"));
         sb.AppendLine();
 
         if (_route != null && _route.Count > 0)
         {
-            sb.Append(_route.Render());
+            sb.Append(_route.Render(7, _asciiFallback));
         }
         else
         {
             foreach (var a in r.Abilities)
             {
-                sb.AppendLine(a.Owned
-                    ? $"　<color=#6fae6f>✓</color> {a.Label}"
-                    : $"　<color=#5a5852>○</color> {a.Label}");
+                var mark = a.Owned ? "[x]" : "[ ]";
+                sb.AppendLine($"  {mark} {( _asciiFallback ? a.Field : a.Label)}");
             }
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>按是否降级选中文或英文文案。</summary>
+    private string A(string chinese, string ascii, string? color = null)
+    {
+        var s = _asciiFallback ? ascii : chinese;
+        return color == null ? s : $"<color={color}>{s}</color>";
     }
 }

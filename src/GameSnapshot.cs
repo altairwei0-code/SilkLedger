@@ -305,33 +305,81 @@ public sealed class GameSnapshot
         });
     }
 
-    /// <summary>读 PlayerData.Xxx.RuntimeData 的 keys —— 这就是"已拥有"。</summary>
+    /// <summary>读 PlayerData.Xxx 的拥有集合。
+    /// 优先用容器自带的 Enumerate()（游戏自己维护的遍历），
+    /// 失败再退回 RuntimeData / savedData 字段直读。</summary>
     private HashSet<string> OwnedIds(string pdataField)
     {
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var container = Member(_pd, pdataField);
-        if (container == null) return set;
-
-        var rt = Member(container, "RuntimeData") ?? Member(container, "savedData");
-        if (rt == null) return set;
-
-        if (rt is IDictionary dict)
+        if (container == null)
         {
-            foreach (DictionaryEntry e in dict)
-            {
-                var k = e.Key?.ToString();
-                if (!string.IsNullOrWhiteSpace(k)) set.Add(k);
-            }
+            _log.LogWarning($"[snap] PlayerData.{pdataField} 为 null");
+            return set;
         }
-        else if (rt is IEnumerable en)
+
+        // 1) 容器自带的 Enumerate()
+        try
         {
-            foreach (var it in en)
+            var mi = container.GetType().GetMethod("Enumerate",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (mi != null && mi.Invoke(container, null) is IEnumerable seq)
             {
-                if (it == null) continue;
-                if (Member(it, "Name") is string n && !string.IsNullOrWhiteSpace(n)) set.Add(n);
+                foreach (var e in seq)
+                {
+                    var n = ExtractName(e);
+                    if (!string.IsNullOrWhiteSpace(n)) set.Add(n!);
+                }
+                if (set.Count > 0)
+                {
+                    _log.LogInfo($"[snap] {pdataField}.Enumerate() → {set.Count} 项");
+                    return set;
+                }
+                _log.LogInfo($"[snap] {pdataField}.Enumerate() 返回空");
             }
+            else _log.LogInfo($"[snap] {pdataField} 没有 Enumerate()");
         }
+        catch (Exception e) { _log.LogWarning($"[snap] {pdataField}.Enumerate 失败: {e.InnerException?.Message ?? e.Message}"); }
+
+        // 2) 直读字段
+        foreach (var fieldName in new[] { "RuntimeData", "savedData" })
+        {
+            var rt = Member(container, fieldName);
+            if (rt == null) { _log.LogInfo($"[snap] {pdataField}.{fieldName} = null"); continue; }
+
+            var before = set.Count;
+            if (rt is IDictionary dict)
+            {
+                foreach (DictionaryEntry e in dict)
+                {
+                    var k = e.Key?.ToString();
+                    if (!string.IsNullOrWhiteSpace(k)) set.Add(k);
+                }
+            }
+            else if (rt is IEnumerable en)
+            {
+                foreach (var it in en)
+                {
+                    var n = ExtractName(it);
+                    if (!string.IsNullOrWhiteSpace(n)) set.Add(n!);
+                }
+            }
+
+            _log.LogInfo($"[snap] {pdataField}.{fieldName} ({rt.GetType().Name}) → +{set.Count - before} 项，累计 {set.Count}");
+            if (set.Count > 0) break;
+        }
+
         return set;
+    }
+
+    /// <summary>从一个条目里抽名字。字典项 / NamedData / 裸字符串都试一遍。</summary>
+    private static string? ExtractName(object? item)
+    {
+        if (item == null) return null;
+        if (item is string s) return s;
+        return Member(item, "Name") as string
+               ?? Member(item, "name") as string
+               ?? Member(item, "Key") as string;
     }
 
     /// <summary>归一化：去空格/下划线/连字符并小写。两边都归一后再比才能容错。</summary>
