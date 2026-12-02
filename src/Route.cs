@@ -83,8 +83,8 @@ public sealed class Route
     /// <summary>已经走过的步数。</summary>
     public int CompletedCount => _steps.Count(s => s.Owned);
 
-    /// <summary>给面板用的简短流程文本。</summary>
-    public string Render(int maxRows = 8)
+    /// <summary>给面板用的简短流程文本。ascii=true 时用英文避免字体问题。</summary>
+    public string Render(int maxRows = 8, bool ascii = false)
     {
         if (_steps.Count == 0) return "";
 
@@ -93,28 +93,36 @@ public sealed class Route
 
         foreach (var s in _steps.Take(maxRows))
         {
+            var label = ascii ? s.Field : s.Name;
+            var zone = ascii ? s.Zone : ZoneNames.Of(s.Zone);
+
             if (s.Owned)
             {
-                sb.AppendLine($"　<color=#6fae6f>✓</color> {s.Name}");
+                sb.AppendLine(ascii ? $"  [x] {label}" : $"　<color=#6fae6f>✓</color> {label}");
                 continue;
             }
 
             if (!nextFound)
             {
                 nextFound = true;
-                sb.AppendLine($"　<color=#c9a227>▶</color> <color=#e8d48a>{s.Name}</color>" +
-                              $"　<color=#8c8a84>{ZoneNames.Of(s.Zone)}</color>");
+                sb.AppendLine(ascii
+                    ? $"  >> {label}  ({zone})"
+                    : $"　<color=#c9a227>▶</color> <color=#e8d48a>{label}</color>　<color=#8c8a84>{zone}</color>");
+
                 if (!string.IsNullOrEmpty(s.Hint))
-                    sb.AppendLine($"　　<color=#8c8a84>{s.Hint}</color>");
+                    sb.AppendLine(ascii
+                        ? $"     {s.Hint}"
+                        : $"　　<color=#8c8a84>{s.Hint}</color>");
             }
             else
             {
-                sb.AppendLine($"　<color=#5a5852>○</color> {s.Name}");
+                sb.AppendLine(ascii ? $"  [ ] {label}" : $"　<color=#5a5852>○</color> {label}");
             }
         }
 
         if (_steps.Count > maxRows)
-            sb.AppendLine($"　<color=#8c8a84>…共 {_steps.Count} 步</color>");
+            sb.AppendLine(ascii ? $"  ... {_steps.Count} steps total"
+                                : $"　<color=#8c8a84>…共 {_steps.Count} 步</color>");
 
         return sb.ToString();
     }
