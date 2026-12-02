@@ -24,6 +24,24 @@ class MiniTest
         foreach (var r in route.Take(3))
             Console.WriteLine($"  step={MiniJson.Num(r,"step")} name={MiniJson.Str(r,"name")} field={MiniJson.Str(r,"field")}");
 
+        // scene_zones.json 是对象不是数组，用 System.Text.Json 校验
+        using (var doc = System.Text.Json.JsonDocument.Parse(
+                   File.ReadAllText("../data/scene_zones.json")))
+        {
+            var n = doc.RootElement.EnumerateObject().Count();
+            Console.WriteLine($"scene_zones.json: {n} 个场景");
+            Console.WriteLine($"  Dock_01 → {doc.RootElement.GetProperty("dock_01").GetString()}");
+            Console.WriteLine($"  Room_Forge → {doc.RootElement.GetProperty("room_forge").GetString()}");
+        }
+
+        // quest_rewards.json
+        using (var doc = System.Text.Json.JsonDocument.Parse(
+                   File.ReadAllText("../data/quest_rewards.json")))
+        {
+            var n = doc.RootElement.EnumerateObject().Count();
+            Console.WriteLine($"quest_rewards.json: {n} 条任务奖励");
+        }
+
         // 边界：空数组 / 转义 / 负数 / 科学计数法
         var t1 = MiniJson.ParseArrayOfObjects("[]");
         Console.WriteLine($"空数组: {t1.Count} (应为 0)");
@@ -35,12 +53,12 @@ class MiniTest
         var t3 = MiniJson.ParseArrayOfObjects("[{\"n\":1e3}]");
         Console.WriteLine($"科学计数法: {MiniJson.Num(t3[0],"n")} (应为 1000)");
 
-        // 校验数量
-        int toolCnt = pins.Count(x => MiniJson.Str(x,"kind") == "Tool");
-        int relicCnt = pins.Count(x => MiniJson.Str(x,"kind") == "Relic");
+        // 校验数量：61 个工具 + 19 遗物，工具位 65 个里还剩 4 个没位置
+        int toolCnt = pins.Count(x => MiniJson.Str(x, "kind") == "Tool");
+        int relicCnt = pins.Count(x => MiniJson.Str(x, "kind") == "Relic");
         Console.WriteLine($"pins 分类: Tool={toolCnt} Relic={relicCnt}");
 
-        bool ok = pins.Count == 55 && route.Count == 14 && toolCnt == 36 && relicCnt == 19
+        bool ok = pins.Count == 80 && route.Count == 14 && toolCnt == 61 && relicCnt == 19
                   && t1.Count == 0 && Math.Abs(MiniJson.Num(t2[0],"b") + 3.5f) < 1e-6
                   && Math.Abs(MiniJson.Num(t3[0],"n") - 1000f) < 1e-3;
 

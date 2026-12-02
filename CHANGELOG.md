@@ -1,5 +1,27 @@
 # 更新日志
 
+## 0.2.0
+
+### 数据
+
+- `pins.json` 从 55 条补到 80 条（61 工具 + 19 遗物），工具覆盖率 36/65 → 61/65
+- 新增 `data/scene_zones.json`：546 个场景 → 区域，直接从游戏的 `_SceneManager.mapZone` 抽
+- 新增 `data/quest_rewards.json`：24 条任务奖励，从 `quests.bundle` 的 `rewardItem` 解析
+- 新增 `data/pins_unlocated.json`：记录确实没有位置数据的物品，不静默丢弃
+- 修正 18 条原有位置记录的区域归属（按场景名前缀猜是错的，
+  如 `Arborium_07` 实际在咏歌之城、`Coral_42` 在判官阶梯）
+- 每条 pin 带 `src` 字段标明来源：拾取 / NPC给 / 任务奖励 / 能力 / 商店
+
+### 新增工具
+
+- `tools/extract_scene_zones.py`：从 assetbundle 抽场景→区域
+- `tools/extract_quest_rewards.py`：从任务资源抽奖励物品
+- `tools/build_pins.py`：把上面几份数据合并成 `pins.json`
+
+### 修复
+
+- `Report.UnmappedItems` 之前只声明从不赋值，面板「缺位置数据」提示永远不显示
+
 ## 0.1.0
 
 首个可用版本。

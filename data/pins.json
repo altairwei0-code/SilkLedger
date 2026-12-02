@@ -1,411 +1,32 @@
 [
  {
-  "id": "Bone Record Wisp Top",
+  "id": "Ancient Egg Abyss Middle",
   "kind": "Relic",
-  "scene": "Wisp_08",
-  "zone": "WISP",
-  "x": 10.18,
-  "y": 114.64
+  "scene": "Abyss_04",
+  "zone": "ABYSS",
+  "x": 98.243355,
+  "y": 50.34,
+  "src": "pickup"
  },
  {
-  "id": "Silk Snare",
+  "id": "Flea Charm",
   "kind": "Tool",
-  "scene": "Weave_14",
-  "zone": "WEAVER_SHRINE",
-  "x": 66.53,
-  "y": 6.716298
+  "scene": "Aqueduct_05",
+  "zone": "AQUEDUCT",
+  "x": -4.23,
+  "y": 2.07,
+  "src": "grant",
+  "hint": "Caravan Troupe Leader Fleatopia NPC"
  },
  {
-  "id": "Weaver Record Weave_08",
-  "kind": "Relic",
-  "scene": "Weave_08",
-  "zone": "WEAVER_SHRINE",
-  "x": 41.677265,
-  "y": 54.125324
- },
- {
-  "id": "White Ring",
+  "id": "Longneedle",
   "kind": "Tool",
-  "scene": "Weave_03",
-  "zone": "WEAVER_SHRINE",
-  "x": 14.42,
-  "y": 19.34
- },
- {
-  "id": "White Ring",
-  "kind": "Tool",
-  "scene": "Weave_03",
-  "zone": "WEAVER_SHRINE",
-  "x": 14.35,
-  "y": 28.62
- },
- {
-  "id": "Seal Chit Silk Siphon",
-  "kind": "Relic",
-  "scene": "Ward_05",
-  "zone": "WARD",
-  "x": 133.04,
-  "y": 4.24
- },
- {
-  "id": "Quickbind",
-  "kind": "Tool",
-  "scene": "Ward_03",
-  "zone": "WARD",
-  "x": 96.49,
-  "y": 32.78
- },
- {
-  "id": "Seal Chit Ward Corpse",
-  "kind": "Relic",
-  "scene": "Ward_02b",
-  "zone": "WARD",
-  "x": 1.0100021,
-  "y": 0.19000006
- },
- {
-  "id": "Bone Record Understore_Map_Room",
-  "kind": "Relic",
-  "scene": "Under_16",
-  "zone": "UNDERSTORE",
-  "x": 71.36,
-  "y": 15.41
- },
- {
-  "id": "Screw Attack",
-  "kind": "Tool",
-  "scene": "Under_14",
-  "zone": "UNDERSTORE",
-  "x": 72.106285,
-  "y": 6.7143073
- },
- {
-  "id": "Psalm Cylinder Ward",
-  "kind": "Relic",
-  "scene": "Under_08",
-  "zone": "UNDERSTORE",
-  "x": 67.42,
-  "y": 47.48
- },
- {
-  "id": "Weaver Totem Slab_Bottom",
-  "kind": "Relic",
-  "scene": "Slab_12",
-  "zone": "THE_SLAB",
-  "x": 98.51,
-  "y": 27.52
- },
- {
-  "id": "Weaver Totem Witch",
-  "kind": "Relic",
-  "scene": "Shellwood_25",
-  "zone": "SHELLWOOD_THICKET",
-  "x": 281.47,
-  "y": 26.403147
- },
- {
-  "id": "Quick Sling",
-  "kind": "Tool",
-  "scene": "Shadow_11",
-  "zone": "SWAMP",
-  "x": 7.5999994,
-  "y": 84.2
- },
- {
-  "id": "Dazzle Bind",
-  "kind": "Tool",
-  "scene": "Library_13",
-  "zone": "LIBRARY",
-  "x": 73.76,
-  "y": 13.709999
- },
- {
-  "id": "Dazzle Bind Upgraded",
-  "kind": "Tool",
-  "scene": "Library_13",
-  "zone": "LIBRARY",
-  "x": 0,
-  "y": 0.22
- },
- {
-  "id": "Dazzle Bind",
-  "kind": "Tool",
-  "scene": "Library_13",
-  "zone": "LIBRARY",
-  "x": 73.61,
-  "y": 13.23
- },
- {
-  "id": "Dazzle Bind Upgraded",
-  "kind": "Tool",
-  "scene": "Library_13",
-  "zone": "LIBRARY",
-  "x": 73.76,
-  "y": 13.23
- },
- {
-  "id": "Librarian Melody Cylinder",
-  "kind": "Relic",
-  "scene": "Library_10",
-  "zone": "LIBRARY",
-  "x": 14.18,
-  "y": 3.87
- },
- {
-  "id": "Psalm Cylinder Library Roof",
-  "kind": "Relic",
-  "scene": "Library_09",
-  "zone": "LIBRARY",
-  "x": 25.541971,
-  "y": 12.211693
- },
- {
-  "id": "Psalm Cylinder Librarian",
-  "kind": "Relic",
-  "scene": "Library_08",
-  "zone": "LIBRARY",
-  "x": 93.69,
-  "y": 30.19
- },
- {
-  "id": "Reserve Bind",
-  "kind": "Tool",
-  "scene": "Hang_17b",
-  "zone": "HANG",
-  "x": 12.65,
-  "y": 4.41
- },
- {
-  "id": "Weaver Record Conductor",
-  "kind": "Relic",
-  "scene": "Hang_12",
-  "zone": "HANG",
-  "x": -17.98,
-  "y": -7.2300005
- },
- {
-  "id": "Psalm Cylinder Hang",
-  "kind": "Relic",
-  "scene": "Hang_10",
-  "zone": "HANG",
-  "x": 72.65701,
-  "y": 15.206114
- },
- {
-  "id": "Rosary Cannon",
-  "kind": "Tool",
-  "scene": "Hang_06_bank",
-  "zone": "HANG",
-  "x": 40.89,
-  "y": 16.11
- },
- {
-  "id": "Bone Record Greymoor_flooded_corridor",
-  "kind": "Relic",
-  "scene": "Greymoor_21",
-  "zone": "GREYMOOR",
-  "x": 72.17,
-  "y": 8.28
- },
- {
-  "id": "Tri Pin",
-  "kind": "Tool",
-  "scene": "Greymoor_15b",
-  "zone": "GREYMOOR",
-  "x": 0.7299957,
-  "y": 5.112523
- },
- {
-  "id": "Tack",
-  "kind": "Tool",
-  "scene": "Dust_Shack",
-  "zone": "DUSTPENS",
-  "x": -5.6,
-  "y": -1.46
- },
- {
-  "id": "Barbed Wire",
-  "kind": "Tool",
-  "scene": "Dust_Barb",
-  "zone": "DUSTPENS",
-  "x": -0.24,
-  "y": 1.16
- },
- {
-  "id": "Bell Bind",
-  "kind": "Tool",
-  "scene": "Dock_03b",
-  "zone": "DOCKS",
-  "x": 154.09,
-  "y": 107.46
- },
- {
-  "id": "Flintstone",
-  "kind": "Tool",
-  "scene": "Dock_02b",
-  "zone": "DOCKS",
-  "x": 26.57,
-  "y": 103.541954
- },
- {
-  "id": "Dead Mans Purse",
-  "kind": "Tool",
-  "scene": "Crawl_01",
-  "zone": "CRAWLSPACE",
-  "x": -2.7652016,
-  "y": -2.8674393
- },
- {
-  "id": "Shell Satchel",
-  "kind": "Tool",
-  "scene": "Crawl_01",
-  "zone": "CRAWLSPACE",
-  "x": -2.7652016,
-  "y": -2.8674393
- },
- {
-  "id": "Conch Drill",
-  "kind": "Tool",
-  "scene": "Coral_Tower_01",
-  "zone": "RED_CORAL_GORGE",
-  "x": 0,
-  "y": -0.109996796
- },
- {
-  "id": "Conch Drill",
-  "kind": "Tool",
-  "scene": "Coral_Tower_01",
-  "zone": "RED_CORAL_GORGE",
-  "x": 0,
-  "y": -0.40999603
- },
- {
-  "id": "Magnetite Dice",
-  "kind": "Tool",
-  "scene": "Coral_33",
-  "zone": "RED_CORAL_GORGE",
-  "x": 208.16,
-  "y": 45.32
- },
- {
-  "id": "Zap Imbuement",
-  "kind": "Tool",
-  "scene": "Coral_29",
-  "zone": "RED_CORAL_GORGE",
-  "x": 107.85,
-  "y": -37.6
- },
- {
-  "id": "Zap Imbuement",
-  "kind": "Tool",
-  "scene": "Coral_29",
-  "zone": "RED_CORAL_GORGE",
-  "x": -1,
-  "y": -1.53
- },
- {
-  "id": "Sprintmaster",
-  "kind": "Tool",
-  "scene": "Bone_East_Weavehome",
-  "zone": "PATH_OF_BONE",
-  "x": 0.2630005,
-  "y": 0.86600494
- },
- {
-  "id": "Weaver Record Sprint_Challenge",
-  "kind": "Relic",
-  "scene": "Bone_East_Weavehome",
-  "zone": "PATH_OF_BONE",
-  "x": 51.32,
-  "y": 63.31
- },
- {
-  "id": "Curve Claws Upgraded",
-  "kind": "Tool",
-  "scene": "Bone_East_22",
-  "zone": "PATH_OF_BONE",
-  "x": 46.03,
-  "y": 4.81
- },
- {
-  "id": "Bone Record Bone_East_14",
-  "kind": "Relic",
-  "scene": "Bone_East_14",
-  "zone": "PATH_OF_BONE",
-  "x": 42.205887,
-  "y": 40.5693
- },
- {
-  "id": "Weighted Anklet",
-  "kind": "Tool",
-  "scene": "Bone_East_07",
-  "zone": "PATH_OF_BONE",
-  "x": 13.5,
-  "y": 111.33
- },
- {
-  "id": "Bone Necklace",
-  "kind": "Tool",
-  "scene": "Bone_17",
-  "zone": "PATH_OF_BONE",
-  "x": 12.701,
-  "y": 6.477
- },
- {
-  "id": "Straight Pin",
-  "kind": "Tool",
-  "scene": "Bone_12",
-  "zone": "PATH_OF_BONE",
-  "x": 41.13,
-  "y": 27.81
- },
- {
-  "id": "Weaver Totem Bonetown_upper_room",
-  "kind": "Relic",
-  "scene": "Bonetown",
-  "zone": "PATH_OF_BONE",
-  "x": 132.73,
-  "y": 62.52
- },
- {
-  "id": "Revenge Crystal",
-  "kind": "Tool",
-  "scene": "Bellway_Peak_02",
-  "zone": "BELLTOWN",
-  "x": 94.1,
-  "y": 9.5
- },
- {
-  "id": "Harpoon",
-  "kind": "Tool",
-  "scene": "Belltown_Room_shellwood",
-  "zone": "BELLTOWN",
-  "x": 37.023,
-  "y": 7.07
- },
- {
-  "id": "Wisp Lantern",
-  "kind": "Tool",
-  "scene": "Belltown_08",
-  "zone": "BELLTOWN",
-  "x": 54.55,
-  "y": 11.31
- },
- {
-  "id": "Seal Chit Aspid_01",
-  "kind": "Relic",
-  "scene": "Aspid_01",
-  "zone": "SHELLWOOD_THICKET",
-  "x": 63.31,
-  "y": 65.26
- },
- {
-  "id": "Lightning Rod",
-  "kind": "Tool",
-  "scene": "Arborium_07",
-  "zone": "ARBORIUM",
-  "x": 106.27,
-  "y": 10.54
+  "scene": "Room_Huntress",
+  "zone": "AQUEDUCT",
+  "x": 1.58,
+  "y": -1.4,
+  "src": "quest",
+  "hint": "Huntress Quest Runt"
  },
  {
   "id": "Maggot Charm",
@@ -413,15 +34,319 @@
   "scene": "Aqueduct_06",
   "zone": "AQUEDUCT",
   "x": 126.24,
-  "y": 8.43
+  "y": 8.43,
+  "src": "pickup"
  },
  {
-  "id": "Fractured Mask",
+  "id": "Harpoon",
   "kind": "Tool",
-  "scene": "Ant_Merchant",
-  "zone": "HUNTERS_NEST",
-  "x": 20.9,
-  "y": 15.19
+  "scene": "Belltown_Room_shellwood",
+  "zone": "BELLTOWN",
+  "x": 37.023,
+  "y": 7.07,
+  "src": "pickup"
+ },
+ {
+  "id": "Multibind",
+  "kind": "Tool",
+  "scene": "Belltown",
+  "zone": "BELLTOWN",
+  "x": 55.43,
+  "y": 7.88,
+  "src": "shop",
+  "hint": "Belltown Shop NPC"
+ },
+ {
+  "id": "Compass",
+  "kind": "Tool",
+  "scene": "Bonetown",
+  "zone": "BONETOWN",
+  "x": 298.03,
+  "y": 25.6,
+  "src": "shop",
+  "hint": "Mapper NPC"
+ },
+ {
+  "id": "Rosary Magnet",
+  "kind": "Tool",
+  "scene": "Bonetown",
+  "zone": "BONETOWN",
+  "x": 243.91,
+  "y": -4.1,
+  "src": "shop",
+  "hint": "Bonechurch_Shop"
+ },
+ {
+  "id": "Weaver Totem Bonetown_upper_room",
+  "kind": "Relic",
+  "scene": "Bonetown",
+  "zone": "BONETOWN",
+  "x": 132.73,
+  "y": 62.52,
+  "src": "pickup"
+ },
+ {
+  "id": "Dazzle Bind",
+  "kind": "Tool",
+  "scene": "Library_13",
+  "zone": "CITY_OF_SONG",
+  "x": 73.76,
+  "y": 13.709999,
+  "src": "pickup"
+ },
+ {
+  "id": "Dazzle Bind Upgraded",
+  "kind": "Tool",
+  "scene": "Library_13",
+  "zone": "CITY_OF_SONG",
+  "x": 0,
+  "y": 0.22,
+  "src": "pickup"
+ },
+ {
+  "id": "Lightning Rod",
+  "kind": "Tool",
+  "scene": "Arborium_07",
+  "zone": "CITY_OF_SONG",
+  "x": 106.27,
+  "y": 10.54,
+  "src": "pickup"
+ },
+ {
+  "id": "Musician Charm",
+  "kind": "Tool",
+  "scene": "Song_Enclave",
+  "zone": "CITY_OF_SONG",
+  "x": 78.99,
+  "y": 8.14,
+  "src": "shop",
+  "hint": "City Merchant Enclave"
+ },
+ {
+  "id": "Parry",
+  "kind": "Tool",
+  "scene": "Organ_01",
+  "zone": "CITY_OF_SONG",
+  "x": 77.44,
+  "y": 104.24,
+  "src": "ability",
+  "hint": "Phantom"
+ },
+ {
+  "id": "Psalm Cylinder Library Roof",
+  "kind": "Relic",
+  "scene": "Library_09",
+  "zone": "CITY_OF_SONG",
+  "x": 25.541971,
+  "y": 12.211693,
+  "src": "pickup"
+ },
+ {
+  "id": "Spool Extender",
+  "kind": "Tool",
+  "scene": "Song_Enclave",
+  "zone": "CITY_OF_SONG",
+  "x": 78.99,
+  "y": 8.14,
+  "src": "shop",
+  "hint": "City Merchant Enclave"
+ },
+ {
+  "id": "Wallcling",
+  "kind": "Tool",
+  "scene": "Song_Enclave",
+  "zone": "CITY_OF_SONG",
+  "x": 78.99,
+  "y": 8.14,
+  "src": "shop",
+  "hint": "City Merchant Enclave"
+ },
+ {
+  "id": "Zap Imbuement",
+  "kind": "Tool",
+  "scene": "Coral_29",
+  "zone": "CORAL_CAVERNS",
+  "x": 107.85,
+  "y": -37.6,
+  "src": "pickup"
+ },
+ {
+  "id": "Silk Boss Needle",
+  "kind": "Tool",
+  "scene": "Cradle_03_Destroyed",
+  "zone": "CRADLE",
+  "x": 49.44,
+  "y": 133.4,
+  "src": "grant",
+  "hint": "Silk Needle Spell Get"
+ },
+ {
+  "id": "Dead Mans Purse",
+  "kind": "Tool",
+  "scene": "Crawl_01",
+  "zone": "CRAWLSPACE",
+  "x": -2.7652016,
+  "y": -2.8674393,
+  "src": "pickup"
+ },
+ {
+  "id": "Extractor",
+  "kind": "Tool",
+  "scene": "Crawl_08",
+  "zone": "CRAWLSPACE",
+  "x": -31.08,
+  "y": -29.41,
+  "src": "grant",
+  "hint": "Blue Scientist Sit"
+ },
+ {
+  "id": "Lifeblood Syringe",
+  "kind": "Tool",
+  "scene": "Crawl_08",
+  "zone": "CRAWLSPACE",
+  "x": -31.08,
+  "y": -29.41,
+  "src": "quest",
+  "hint": "Extractor Blue"
+ },
+ {
+  "id": "Shell Satchel",
+  "kind": "Tool",
+  "scene": "Crawl_01",
+  "zone": "CRAWLSPACE",
+  "x": -2.7652016,
+  "y": -2.8674393,
+  "src": "pickup"
+ },
+ {
+  "id": "Flintstone",
+  "kind": "Tool",
+  "scene": "Dock_02b",
+  "zone": "DOCKS",
+  "x": 26.57,
+  "y": 103.541954,
+  "src": "pickup"
+ },
+ {
+  "id": "Lava Charm",
+  "kind": "Tool",
+  "scene": "Room_Forge",
+  "zone": "DOCKS",
+  "x": 114.19,
+  "y": 34.54,
+  "src": "shop",
+  "hint": "Forge Daughter"
+ },
+ {
+  "id": "Sting Shard",
+  "kind": "Tool",
+  "scene": "Room_Forge",
+  "zone": "DOCKS",
+  "x": 114.19,
+  "y": 34.54,
+  "src": "shop",
+  "hint": "Forge Daughter"
+ },
+ {
+  "id": "WebShot Forge",
+  "kind": "Tool",
+  "scene": "Room_Forge",
+  "zone": "DOCKS",
+  "x": 114.19,
+  "y": 34.54,
+  "src": "shop",
+  "hint": "Forge Daughter"
+ },
+ {
+  "id": "Barbed Wire",
+  "kind": "Tool",
+  "scene": "Dust_Barb",
+  "zone": "DUSTPENS",
+  "x": -0.24,
+  "y": 1.16,
+  "src": "pickup"
+ },
+ {
+  "id": "Quick Sling",
+  "kind": "Tool",
+  "scene": "Shadow_11",
+  "zone": "DUSTPENS",
+  "x": 7.5999994,
+  "y": 84.2,
+  "src": "pickup"
+ },
+ {
+  "id": "Tack",
+  "kind": "Tool",
+  "scene": "Dust_Shack",
+  "zone": "DUSTPENS",
+  "x": -5.6,
+  "y": -1.46,
+  "src": "pickup"
+ },
+ {
+  "id": "Bone Record Greymoor_flooded_corridor",
+  "kind": "Relic",
+  "scene": "Greymoor_21",
+  "zone": "GREYMOOR",
+  "x": 72.17,
+  "y": 8.28,
+  "src": "pickup"
+ },
+ {
+  "id": "Tri Pin",
+  "kind": "Tool",
+  "scene": "Greymoor_15b",
+  "zone": "GREYMOOR",
+  "x": 0.7299957,
+  "y": 5.112523,
+  "src": "pickup"
+ },
+ {
+  "id": "Cogwork Flier",
+  "kind": "Tool",
+  "scene": "Hang_09",
+  "zone": "HANG",
+  "x": 71.1,
+  "y": 35.71,
+  "src": "grant",
+  "hint": "Craft Pickup"
+ },
+ {
+  "id": "Psalm Cylinder Hang",
+  "kind": "Relic",
+  "scene": "Hang_10",
+  "zone": "HANG",
+  "x": 72.65701,
+  "y": 15.206114,
+  "src": "pickup"
+ },
+ {
+  "id": "Reserve Bind",
+  "kind": "Tool",
+  "scene": "Hang_17b",
+  "zone": "HANG",
+  "x": 12.65,
+  "y": 4.41,
+  "src": "pickup"
+ },
+ {
+  "id": "Rosary Cannon",
+  "kind": "Tool",
+  "scene": "Hang_06_bank",
+  "zone": "HANG",
+  "x": 40.89,
+  "y": 16.11,
+  "src": "pickup"
+ },
+ {
+  "id": "Weaver Record Conductor",
+  "kind": "Relic",
+  "scene": "Hang_12",
+  "zone": "HANG",
+  "x": -17.98,
+  "y": -7.2300005,
+  "src": "pickup"
  },
  {
   "id": "Curve Claws",
@@ -429,14 +354,399 @@
   "scene": "Ant_21",
   "zone": "HUNTERS_NEST",
   "x": 0,
-  "y": 0
+  "y": 0,
+  "src": "pickup"
  },
  {
-  "id": "Ancient Egg Abyss Middle",
+  "id": "Fractured Mask",
+  "kind": "Tool",
+  "scene": "Ant_Merchant",
+  "zone": "HUNTERS_NEST",
+  "x": 20.9,
+  "y": 15.19,
+  "src": "pickup"
+ },
+ {
+  "id": "Conch Drill",
+  "kind": "Tool",
+  "scene": "Coral_Tower_01",
+  "zone": "JUDGE_STEPS",
+  "x": 0,
+  "y": -0.109996796,
+  "src": "pickup"
+ },
+ {
+  "id": "Flea Brew",
+  "kind": "Tool",
+  "scene": "Coral_Judge_Arena",
+  "zone": "JUDGE_STEPS",
+  "x": 16.87,
+  "y": 16.43,
+  "src": "grant",
+  "hint": "Caravan Troup Member Short Pot"
+ },
+ {
+  "id": "Magnetite Dice",
+  "kind": "Tool",
+  "scene": "Coral_33",
+  "zone": "JUDGE_STEPS",
+  "x": 208.16,
+  "y": 45.32,
+  "src": "pickup"
+ },
+ {
+  "id": "Thief Charm",
+  "kind": "Tool",
+  "scene": "Coral_42",
+  "zone": "JUDGE_STEPS",
+  "x": 24.99,
+  "y": 21.43,
+  "src": "shop",
+  "hint": "Thief NPC Shop"
+ },
+ {
+  "id": "Thief Claw",
+  "kind": "Tool",
+  "scene": "Coral_42",
+  "zone": "JUDGE_STEPS",
+  "x": 24.99,
+  "y": 21.43,
+  "src": "shop",
+  "hint": "Thief NPC Shop"
+ },
+ {
+  "id": "Librarian Melody Cylinder",
   "kind": "Relic",
-  "scene": "Abyss_04",
-  "zone": "ABYSS",
-  "x": 98.243355,
-  "y": 50.34
+  "scene": "Library_10",
+  "zone": "LIBRARY",
+  "x": 14.18,
+  "y": 3.87,
+  "src": "pickup"
+ },
+ {
+  "id": "Psalm Cylinder Librarian",
+  "kind": "Relic",
+  "scene": "Library_08",
+  "zone": "LIBRARY",
+  "x": 93.69,
+  "y": 30.19,
+  "src": "pickup"
+ },
+ {
+  "id": "Silk Bomb",
+  "kind": "Tool",
+  "scene": "Memory_First_Sinner",
+  "zone": "MEMORY",
+  "x": 0.0,
+  "y": 0.0,
+  "src": "ability",
+  "hint": "Memory Control"
+ },
+ {
+  "id": "Mosscreep Tool 2",
+  "kind": "Tool",
+  "scene": "Mosstown_02c",
+  "zone": "MOSSTOWN",
+  "x": -90.62,
+  "y": -11.48,
+  "src": "grant",
+  "hint": "Moss Creep NPC"
+ },
+ {
+  "id": "Seal Chit Aspid_01",
+  "kind": "Relic",
+  "scene": "Aspid_01",
+  "zone": "MOSS_CAVE",
+  "x": 63.31,
+  "y": 65.26,
+  "src": "pickup"
+ },
+ {
+  "id": "Bone Necklace",
+  "kind": "Tool",
+  "scene": "Bone_17",
+  "zone": "PATH_OF_BONE",
+  "x": 12.701,
+  "y": 6.477,
+  "src": "pickup"
+ },
+ {
+  "id": "Straight Pin",
+  "kind": "Tool",
+  "scene": "Bone_12",
+  "zone": "PATH_OF_BONE",
+  "x": 41.13,
+  "y": 27.81,
+  "src": "pickup"
+ },
+ {
+  "id": "Pinstress Tool",
+  "kind": "Tool",
+  "scene": "Peak_07",
+  "zone": "PEAK",
+  "x": 0.0,
+  "y": 0.0,
+  "src": "quest",
+  "hint": "Pinstress Battle"
+ },
+ {
+  "id": "Revenge Crystal",
+  "kind": "Tool",
+  "scene": "Bellway_Peak_02",
+  "zone": "PEAK",
+  "x": 94.1,
+  "y": 9.5,
+  "src": "pickup"
+ },
+ {
+  "id": "WebShot Weaver",
+  "kind": "Tool",
+  "scene": "Peak_12",
+  "zone": "PEAK",
+  "x": 18.08,
+  "y": 7.21,
+  "src": "grant",
+  "hint": "Webshot Scene"
+ },
+ {
+  "id": "Poison Pouch",
+  "kind": "Tool",
+  "scene": "Room_Witch",
+  "zone": "SHELLWOOD_THICKET",
+  "x": 16.78,
+  "y": 8.36,
+  "src": "quest",
+  "hint": "Shell Flowers"
+ },
+ {
+  "id": "Weaver Totem Witch",
+  "kind": "Relic",
+  "scene": "Shellwood_25",
+  "zone": "SHELLWOOD_THICKET",
+  "x": 281.47,
+  "y": 26.403147,
+  "src": "pickup"
+ },
+ {
+  "id": "Shakra Ring",
+  "kind": "Tool",
+  "scene": "Shadow_24",
+  "zone": "SWAMP",
+  "x": -3.75,
+  "y": 0.97,
+  "src": "quest",
+  "hint": "Shakra Final Quest"
+ },
+ {
+  "id": "Weaver Totem Slab_Bottom",
+  "kind": "Relic",
+  "scene": "Slab_12",
+  "zone": "THE_SLAB",
+  "x": 98.51,
+  "y": 27.52,
+  "src": "pickup"
+ },
+ {
+  "id": "Bone Record Understore_Map_Room",
+  "kind": "Relic",
+  "scene": "Under_16",
+  "zone": "UNDERSTORE",
+  "x": 71.36,
+  "y": 15.41,
+  "src": "pickup"
+ },
+ {
+  "id": "Brolly Spike",
+  "kind": "Tool",
+  "scene": "Under_17",
+  "zone": "UNDERSTORE",
+  "x": -0.2,
+  "y": 1.22,
+  "src": "shop",
+  "hint": "Architect NPC"
+ },
+ {
+  "id": "Cogwork Saw",
+  "kind": "Tool",
+  "scene": "Under_17",
+  "zone": "UNDERSTORE",
+  "x": -0.2,
+  "y": 1.22,
+  "src": "shop",
+  "hint": "Architect NPC"
+ },
+ {
+  "id": "Psalm Cylinder Ward",
+  "kind": "Relic",
+  "scene": "Under_08",
+  "zone": "UNDERSTORE",
+  "x": 67.42,
+  "y": 47.48,
+  "src": "pickup"
+ },
+ {
+  "id": "Screw Attack",
+  "kind": "Tool",
+  "scene": "Under_14",
+  "zone": "UNDERSTORE",
+  "x": 72.106285,
+  "y": 6.7143073,
+  "src": "pickup"
+ },
+ {
+  "id": "Scuttlebrace",
+  "kind": "Tool",
+  "scene": "Under_17",
+  "zone": "UNDERSTORE",
+  "x": -0.2,
+  "y": 1.22,
+  "src": "shop",
+  "hint": "Architect NPC"
+ },
+ {
+  "id": "WebShot Architect",
+  "kind": "Tool",
+  "scene": "Under_17",
+  "zone": "UNDERSTORE",
+  "x": -0.2,
+  "y": 1.22,
+  "src": "shop",
+  "hint": "Architect NPC"
+ },
+ {
+  "id": "Quickbind",
+  "kind": "Tool",
+  "scene": "Ward_03",
+  "zone": "WARD",
+  "x": 96.49,
+  "y": 32.78,
+  "src": "pickup"
+ },
+ {
+  "id": "Seal Chit Silk Siphon",
+  "kind": "Relic",
+  "scene": "Ward_05",
+  "zone": "WARD",
+  "x": 133.04,
+  "y": 4.24,
+  "src": "pickup"
+ },
+ {
+  "id": "Seal Chit Ward Corpse",
+  "kind": "Relic",
+  "scene": "Ward_02b",
+  "zone": "WARD",
+  "x": 1.0100021,
+  "y": 0.19000006,
+  "src": "pickup"
+ },
+ {
+  "id": "Silk Snare",
+  "kind": "Tool",
+  "scene": "Weave_14",
+  "zone": "WEAVER_SHRINE",
+  "x": 66.53,
+  "y": 6.716298,
+  "src": "pickup"
+ },
+ {
+  "id": "Sprintmaster",
+  "kind": "Tool",
+  "scene": "Bone_East_Weavehome",
+  "zone": "WEAVER_SHRINE",
+  "x": 0.2630005,
+  "y": 0.86600494,
+  "src": "pickup"
+ },
+ {
+  "id": "Weaver Record Sprint_Challenge",
+  "kind": "Relic",
+  "scene": "Bone_East_Weavehome",
+  "zone": "WEAVER_SHRINE",
+  "x": 51.32,
+  "y": 63.31,
+  "src": "pickup"
+ },
+ {
+  "id": "Weaver Record Weave_08",
+  "kind": "Relic",
+  "scene": "Weave_08",
+  "zone": "WEAVER_SHRINE",
+  "x": 41.677265,
+  "y": 54.125324,
+  "src": "pickup"
+ },
+ {
+  "id": "White Ring",
+  "kind": "Tool",
+  "scene": "Weave_03",
+  "zone": "WEAVER_SHRINE",
+  "x": 14.42,
+  "y": 19.34,
+  "src": "pickup"
+ },
+ {
+  "id": "Bell Bind",
+  "kind": "Tool",
+  "scene": "Dock_03b",
+  "zone": "WILDS",
+  "x": 154.09,
+  "y": 107.46,
+  "src": "pickup"
+ },
+ {
+  "id": "Bone Record Bone_East_14",
+  "kind": "Relic",
+  "scene": "Bone_East_14",
+  "zone": "WILDS",
+  "x": 42.205887,
+  "y": 40.5693,
+  "src": "pickup"
+ },
+ {
+  "id": "Curve Claws Upgraded",
+  "kind": "Tool",
+  "scene": "Bone_East_22",
+  "zone": "WILDS",
+  "x": 46.03,
+  "y": 4.81,
+  "src": "pickup"
+ },
+ {
+  "id": "Weighted Anklet",
+  "kind": "Tool",
+  "scene": "Bone_East_07",
+  "zone": "WILDS",
+  "x": 13.5,
+  "y": 111.33,
+  "src": "pickup"
+ },
+ {
+  "id": "Bone Record Wisp Top",
+  "kind": "Relic",
+  "scene": "Wisp_08",
+  "zone": "WISP",
+  "x": 10.18,
+  "y": 114.64,
+  "src": "pickup"
+ },
+ {
+  "id": "Pimpilo",
+  "kind": "Tool",
+  "scene": "Wisp_06",
+  "zone": "WISP",
+  "x": 20.02,
+  "y": 4.46,
+  "src": "grant",
+  "hint": "Craft Pickup"
+ },
+ {
+  "id": "Wisp Lantern",
+  "kind": "Tool",
+  "scene": "Belltown_08",
+  "zone": "WISP",
+  "x": 54.55,
+  "y": 11.31,
+  "src": "pickup"
  }
 ]

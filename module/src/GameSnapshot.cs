@@ -295,6 +295,19 @@ public sealed class GameSnapshot
     /// </summary>
     private void BuildZoneView(Report r)
     {
+        // 先算出「哪些物品没有位置数据」。这一步和位置表无关，位置表为空也要算，
+        // 否则缺数据的提示永远不会出现（之前 UnmappedItems 一直是 0）。
+        var mapped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (_pins != null)
+        {
+            foreach (var pin in _pins.All)
+            {
+                var n = Norm(pin.Id);
+                if (n.Length > 0) mapped.Add(n);
+            }
+        }
+        r.UnmappedItems = r.Items.Count(i => Norm(i.Id).Length > 0 && !mapped.Contains(Norm(i.Id)));
+
         if (_pins == null) return;
 
         // 汇总所有已拥有的内部 ID，供位置表反向匹配

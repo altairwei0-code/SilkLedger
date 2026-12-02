@@ -1,11 +1,11 @@
 # HANDOFF — SilkLedger 交接文档
 
-最后更新：2026-12-02 23:52
+最后更新：2026-12-03 00:40
 
 ## 一句话状态
 
 面板已经能用了：区域收集进度、逐条缺失物品（带游戏内图标和中文名）、主线能力流程指引，全部正常。
-**卡点：位置数据只有 55 条，运行时全集有 65 工具 + 87 收集品 + 21 遗物，缺 29 个工具的位置。**
+**位置数据已补到 80 条（61 工具 + 19 遗物），工具覆盖率 61/65。剩 4 个没有实体拾取点，见下。**
 
 ## 仓库
 
@@ -117,15 +117,29 @@ PlayerData.Relics.RuntimeData       同上
 
 ## 当前数据
 
-### data/pins.json（55 条）
+### data/pins.json（80 条）
 
 ```json
 { "id": "Silk Snare", "kind": "Tool", "scene": "Weave_14",
-  "zone": "WEAVER_SHRINE", "x": 66.53, "y": 6.716 }
+  "zone": "WEAVER_SHRINE", "x": 66.53, "y": 6.716, "src": "pickup" }
 ```
 
-来源：从游戏 assetbundle 提取场景对象层级。
-**只有 36 个工具有位置，运行时 65 个 → 缺 29 个。**
+61 工具 + 19 遗物。**工具覆盖 61/65**，剩 4 个没有实体拾取点
+（`Silk Spear` / `Silk Charge` / `Thread Sphere` / `Mosscreep Tool 1`），
+记在 `data/pins_unlocated.json`，不计入区域统计。
+
+`src` 字段说明位置来源：`pickup` / `grant` / `quest` / `ability` / `shop`。
+
+只改 `data/pins.json` 是没用的——它是生成的，改 `tools/build_pins.py` 再重跑。
+
+### data/scene_zones.json（546 个场景）
+
+场景 → MapZone。从每个场景的 `_SceneManager.mapZone` 抽，是游戏自己的归属判定。
+**不要按场景名前缀猜**：`Arborium_07` 其实属于咏歌之城，`Coral_42` 在判官阶梯。
+
+### data/quest_rewards.json（24 条）
+
+任务 → 奖励物品。从 `quests.bundle` 的 `rewardItem` 指针解析出来的。
 
 ### data/route.json（14 步）
 
@@ -137,7 +151,7 @@ PlayerData.Relics.RuntimeData       同上
 [snap] Tool 目录 65 条，已拥有 6，带图标 65
 [snap] Collectable 目录 87 条，已拥有 11，带图标 79
 [snap] Relic 目录 21 条，已拥有 0，带图标 21
-[snap] 区域聚合: 位置表 55 条，匹配已拥有 3
+[snap] 区域聚合: 位置表 80 条，匹配已拥有 3
 ```
 
 ## 面板参数（主人确认过的值）
@@ -150,21 +164,20 @@ PlayerData.Relics.RuntimeData       同上
 
 ## 下一步（按价值排序）
 
-### ① 补全 29 个缺失的工具位置 ← 主要任务
+### ① 剩下的 4 个工具位置 ← 卡在这里
 
-目标：让 `pins.json` 覆盖运行时全部物品。
-
-可用的数据源（已下载在 `/tmp/ssmod/cmap/CompletionistMap/`）：
-
-| 文件 | 内容 |
+| 物品 | 情况 |
 |---|---|
-| `item_locations.json` | 232 条，我们已提取 55 条 |
-| `shops.json` | 31 个商店 / 103 条商品，48 条是工具 |
-| `quest_actions.json` | 任务奖励 |
-| `chest` 相关 | 宝箱物品 |
+| `Silk Spear` | 开局教程自动学会，`hasNeedleThrow`，没有拾取点 |
+| `Silk Charge` | `hasSilkCharge`，playmakers 里没有点亮它的动作 |
+| `Thread Sphere` | `hasThreadSphere`，同上 |
+| `Mosscreep Tool 1` | 被 `Mosscreep Tool 2` 替换，没有独立拾取点 |
 
-思路：从 `shops.json` 和 `quest_actions.json` 补「哪些工具在哪买/哪得」，
-再建立「商店 → 区域」映射。
+这几个很可能**本来就没有单独的地点**，是流程自动给的。
+要验证得真机跑一遍看 `hasXxx` 在哪个场景变成 true，或者干脆接受现状。
+
+**注意**：`playmakers.json` 只覆盖了一部分场景动作，不是全集；
+游戏真正的解锁点在 FSM 里，数据文件抽不到。
 
 ### ② 补齐 8 个缺图标的收集品
 
@@ -178,6 +191,12 @@ PlayerData.Relics.RuntimeData       同上
 - 上下方向键滚动
 - 显示「3/20」区域位置
 - 主线和收集品分栏
+
+### ④ 区域名翻译
+
+`data/scene_zones.json` 用的是 MapZone 枚举名（42 项，0=NONE … 41=CORAL_CAVERNS，
+已从 `Assembly-CSharp.dll` 核对过）。中文名优先走
+`Language.Get(枚举名, "Map Zones")`，查不到才退回 `module/src/ZoneNames.cs` 的手工表。
 
 ## 注意事项
 

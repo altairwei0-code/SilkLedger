@@ -331,7 +331,7 @@ public sealed class LedgerOverlay
                     AddRow(_listArea, row++, $"        …还有 {z.Missing.Count - 6} 项", 16, DimColor);
 
                 if (r.UnmappedItems > 0)
-                    AddRow(_listArea, row++, $"  另有 {r.UnmappedItems} 件缺位置数据", 15, DimColor);
+                    AddRow(_listArea, row++, $"  另有 {r.UnmappedItems} 件无位置，未计入区域", 15, DimColor);
 
                 row++; // 空行
             }
