@@ -82,7 +82,7 @@ public partial class SilkLedgerPlugin : BaseUnityPlugin
             Directory.CreateDirectory(Path.GetDirectoryName(DumpPath)!);
             File.WriteAllText(DumpPath, _snapshot.ToJson(r));
 
-            Logger.LogInfo($"[{reason}] {r.Zone} / {r.Scene} | 完成度 {r.CompletionPercent}% | " +
+            Logger.LogInfo($"[{reason}] {r.ZoneName} / {r.Scene} | 完成度 {r.CompletionPercent}% | " +
                            $"能力 {r.Abilities.FindAll(a => a.Owned).Count}/{r.Abilities.Count} | " +
                            $"工具 {r.Owned("Tool")}/{r.Total("Tool")} | " +
                            $"收藏 {r.Owned("Collectable")}/{r.Total("Collectable")} | " +

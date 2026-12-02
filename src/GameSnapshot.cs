@@ -61,7 +61,9 @@ public sealed class GameSnapshot
         public int Health, MaxHealth, Silk, SilkMax, Geo;
         public int NailLevel, HeartPieces, CompletionPercent;
         public long PlayTime;
-        public string Scene = "", Zone = "";
+        public string Scene = "";
+        public string Zone = "";        // 枚举值，如 DOCKS
+        public string ZoneName = "";    // 中文名，如 深坞
         public readonly List<AbilityState> Abilities = new();
         public readonly List<ItemState> Items = new();
         public string? NextAbility;
@@ -161,6 +163,7 @@ public sealed class GameSnapshot
     {
         if (!EnsureReady()) return null;
 
+        var zone = ResolveZone(SceneName);
         var r = new Report
         {
             Health = PInt("health"),
@@ -173,7 +176,8 @@ public sealed class GameSnapshot
             CompletionPercent = PInt("completionPercentage"),
             PlayTime = PLong("playTime"),
             Scene = SceneName,
-            Zone = ResolveZone(SceneName),
+            Zone = zone,
+            ZoneName = ZoneNames.Of(zone),
         };
 
         foreach (var (f, l) in Abilities)
@@ -295,7 +299,7 @@ public sealed class GameSnapshot
     {
         var w = new JsonWriter();
         w.BeginObject();
-        w.Prop("scene", r.Scene).Prop("zone", r.Zone);
+        w.Prop("scene", r.Scene).Prop("zone", r.Zone).Prop("zoneName", r.ZoneName);
         w.Prop("health", r.Health).Prop("maxHealth", r.MaxHealth);
         w.Prop("silk", r.Silk).Prop("silkMax", r.SilkMax);
         w.Prop("geo", r.Geo).Prop("nailLevel", r.NailLevel);
