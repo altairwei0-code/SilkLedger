@@ -30,7 +30,8 @@ public sealed class MapStateProbe
     private PropertyInfo? _fadeGroupProp;
     private FieldInfo? _currentAlphaField;
 
-    private bool _loggedSample;
+    private bool _lastResult;
+    private bool _hasLoggedOnce;
     private object? _cachedInstance;
 
     public MapStateProbe(ManualLogSource log) => _log = log;
@@ -56,38 +57,50 @@ public sealed class MapStateProbe
             var inst = FindInstance();
             if (inst == null) return false;
 
-            var active = (inst as Component)?.gameObject.activeInHierarchy ?? false;
+            var comp = inst as Component;
+            var active = comp?.gameObject.activeInHierarchy ?? false;
 
             float alpha = -1f;
+            string fgNote = "null";
             try
             {
                 _fadeGroupProp ??= _wideMapType.GetProperty("FadeGroup",
                     BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
                 var fg = _fadeGroupProp?.GetValue(inst);
-                if (fg != null)
+                if (fg == null)
+                {
+                    fgNote = "GetProperty 返回 null";
+                }
+                else
                 {
                     _currentAlphaField ??= fg.GetType().GetField("currentAlpha",
                         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                    if (_currentAlphaField?.GetValue(fg) is float a) alpha = a;
+                    if (_currentAlphaField == null) fgNote = "找不到 currentAlpha 字段";
+                    else if (_currentAlphaField.GetValue(fg) is float a) { alpha = a; fgNote = "ok"; }
+                    else fgNote = "currentAlpha 不是 float";
                 }
             }
-            catch { }
+            catch (Exception e) { fgNote = "异常 " + e.GetType().Name; }
 
-            // 首次采样打日志，方便对照真实表现调阈值
-            if (!_loggedSample)
+            var open = active || alpha > 0.3f;
+
+            // 只在「结果变化」或首帧打日志。这样开一次地图、关一次地图，
+            // 日志里就有一对完整对照，能直接看出哪个信号可靠。
+            if (!_hasLoggedOnce || open != _lastResult)
             {
-                _loggedSample = true;
-                _log.LogInfo($"[map] 首次采样 active={active} alpha={alpha:0.###} " +
-                             $"(这个值在关地图时应该是 false/0)");
+                _hasLoggedOnce = true;
+                _lastResult = open;
+                _log.LogInfo($"[map] open={open} | active={active} alpha={alpha:0.###} " +
+                             $"fadeGroup={fgNote} obj={comp?.gameObject.name ?? "?"}");
             }
 
-            return active || alpha > 0.3f;
+            return open;
         }
         catch (Exception e)
         {
-            if (!_loggedSample)
+            if (!_hasLoggedOnce)
             {
-                _loggedSample = true;
+                _hasLoggedOnce = true;
                 _log.LogWarning($"[map] 探测地图状态失败: {e.Message}");
             }
             return false;
@@ -102,20 +115,25 @@ public sealed class MapStateProbe
     {
         try
         {
-            // 缓存的实例可能已经在换场景时被销毁，简单校验一下
+            // 缓存的实例可能已经在换场景时被销毁，判空后再用
             if (_cachedInstance is UnityEngine.Object o && o != null) return _cachedInstance;
 
             var all = Resources.FindObjectsOfTypeAll(_wideMapType!);
+            UnityEngine.Object? fallenBack = null;
             foreach (var x in all)
             {
-                if (x is Component c && c.gameObject.scene.IsValid())
+                if (x is not Component c) continue;
+                // 优先当前加载的场景里的；找不到就退回任意一个（地图 UI 常在
+                // DontDestroyOnLoad 里，scene.IsValid() 会是 false）
+                if (c.gameObject.scene.IsValid())
                 {
                     _cachedInstance = x;
                     return x;
                 }
+                fallenBack ??= x;
             }
-            _cachedInstance = null;
-            return null;
+            _cachedInstance = fallenBack;
+            return fallenBack;
         }
         catch { return null; }
     }

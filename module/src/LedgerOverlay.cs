@@ -30,10 +30,15 @@ public sealed class LedgerOverlay
 
     private bool _visible;
     private int _zoneIndex;
-    /// <summary>缺失列表的滚动起点（上下方向键控制）。</summary>
-    private int _scroll;
-    /// <summary>缺失列表里选中的那一行（-1 表示没选）。追踪指引只针对它。</summary>
-    private int _selected = -1;
+    /// <summary>
+    /// 光标位置（缺失列表里的绝对下标）。↑↓ 移动它，滚动窗口跟着它走。
+    /// -1 表示没有光标（列表为空，或还没按下过方向键）。
+    /// </summary>
+    private int _cursor = -1;
+    /// <summary>已确认追踪的条目下标。-1 表示没确认。</summary>
+    private int _tracked = -1;
+    /// <summary>视图窗口顶部对应的条目下标。由光标推动，不单独控制。</summary>
+    private int _viewTop;
     /// <summary>追踪信息，由外部（Module）在有地图时算好塞进来。</summary>
     private string _trackText = "";
     /// <summary>是否显示追踪行。只有地图打开时才允许显示。</summary>
@@ -87,8 +92,6 @@ public sealed class LedgerOverlay
     }
 
     /// <summary>当前选中的缺失条目下标；-1 表示未选。</summary>
-    public int SelectedIndex => _selected;
-
     public void SetRoute(Route? route)
     {
         _route = route;
@@ -342,85 +345,88 @@ public sealed class LedgerOverlay
 
     // ---------- 刷新 ----------
 
+    /// <summary>← → 换区域。光标和追踪都重置到新区域。</summary>
     public void CycleZone(int delta)
     {
         try
         {
             if (_report == null || _report.Zones.Count == 0) return;
             _zoneIndex = (_zoneIndex + delta + _report.Zones.Count) % _report.Zones.Count;
-            _scroll = 0;   // 换区域重新从头看
-            _selected = -1;   // 选中项属于旧区域，清掉
+            _cursor = -1;    // 换区域后光标归位
+            _tracked = -1;   // 追踪的是旧区域的物品，作废
+            _viewTop = 0;
             Refresh();
         }
         catch (Exception e) { _log.LogError($"[ui] CycleZone 失败: {e}"); }
     }
 
-    /// <summary>上下滚动缺失列表。别让列表滚过头，最后一条要能停在窗口底部。</summary>
-    public void ScrollMissing(int delta)
+    /// <summary>
+    /// ↑↓ 移动光标。光标是绝对下标，视图窗口跟着它滚动，
+    /// 所以一条一条按到底就能看完全部，不用另外的滚动键。
+    /// </summary>
+    public void MoveCursor(int delta)
     {
         try
         {
             if (_report == null || _report.Zones.Count == 0) return;
-
             var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
-            var max = Mathf.Max(0, z.Missing.Count - MissingRows);
-            var next = Mathf.Clamp(_scroll + delta, 0, max);
-            if (next == _scroll) return;
+            if (z.Missing.Count == 0) { _cursor = -1; Refresh(); return; }
 
-            _scroll = next;
+            // 第一次按方向键：落在第一条
+            if (_cursor < 0) _cursor = 0;
+            else
+            {
+                var next = _cursor + delta;
+                // 到头就停，不循环（循环会让人分不清首尾）
+                if (next < 0 || next >= z.Missing.Count) return;
+                _cursor = next;
+            }
+
+            EnsureCursorVisible(z.Missing.Count);
             Refresh();
         }
-        catch (Exception e) { _log.LogError($"[ui] ScrollMissing 失败: {e}"); }
+        catch (Exception e) { _log.LogError($"[ui] MoveCursor 失败: {e}"); }
+    }
+
+    /// <summary>让光标落在可见窗口内，必要时推窗口。</summary>
+    private void EnsureCursorVisible(int total)
+    {
+        if (_cursor < 0) return;
+        if (_cursor < _viewTop) _viewTop = _cursor;
+        else if (_cursor >= _viewTop + MissingRows) _viewTop = _cursor - MissingRows + 1;
+        _viewTop = Mathf.Clamp(_viewTop, 0, Mathf.Max(0, total - MissingRows));
+    }
+
+    /// <summary>Enter：确认追踪光标所在的那一条。</summary>
+    public void ConfirmTrack()
+    {
+        try
+        {
+            if (_report == null || _report.Zones.Count == 0) return;
+            var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
+            if (_cursor < 0 || _cursor >= z.Missing.Count) return;
+
+            // 再按一次同一条 = 取消
+            _tracked = _tracked == _cursor ? -1 : _cursor;
+            Refresh();
+        }
+        catch (Exception e) { _log.LogError($"[ui] ConfirmTrack 失败: {e}"); }
+    }
+
+    /// <summary>已确认追踪的条目 ID；没有就 null。</summary>
+    public string? TrackedItemId
+    {
+        get
+        {
+            if (_report == null || _tracked < 0 || _report.Zones.Count == 0) return null;
+            var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
+            return _tracked < z.Missing.Count ? z.Missing[_tracked].Id : null;
+        }
     }
 
     /// <summary>当前位置/总量，写进标题右边，比如「3/20」。</summary>
     private string ZoneCounter(GameSnapshot.Report r) =>
         r.Zones.Count == 0 ? "" : $"{Mathf.Clamp(_zoneIndex, 0, r.Zones.Count - 1) + 1}/{r.Zones.Count}";
-
-    /// <summary>
-    /// 在「当前显示出来的缺失条目」里移动选中项。
-    /// 只在已选中的范围内走，到头就停，不循环（循环会让人分不清首尾）。
-    /// </summary>
-    public void MoveSelection(int delta)
-    {
-        try
-        {
-            if (_report == null || _report.Zones.Count == 0) return;
-            var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
-            if (z.Missing.Count == 0)
-            {
-                _selected = -1;
-                return;
-            }
-
-            // 先让选中项落在可见窗口里
-            var from = Mathf.Clamp(_scroll, 0, Mathf.Max(0, z.Missing.Count - 1));
-            var shownCount = Mathf.Min(MissingRows, z.Missing.Count - from);
-            if (shownCount <= 0) { _selected = -1; return; }
-
-            if (_selected < from || _selected >= from + shownCount)
-                _selected = from;
-            else
-                _selected = Mathf.Clamp(_selected + delta, from, from + shownCount - 1);
-
-            Refresh();
-        }
-        catch (Exception e) { _log.LogError($"[ui] MoveSelection 失败: {e}"); }
-    }
-
-    /// <summary>清掉选中项（换区域、滚动到别处时用）。</summary>
-    public void ClearSelection() => _selected = -1;
-
-    /// <summary>当前选中条目的内部 ID，供 Module 查位置。没有就返回 null。</summary>
-    public string? SelectedItemId
-    {
-        get
-        {
-            if (_report == null || _selected < 0 || _report.Zones.Count == 0) return null;
-            var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
-            return _selected < z.Missing.Count ? z.Missing[_selected].Id : null;
-        }
-    }
 
     public void Refresh()
     {
@@ -456,8 +462,8 @@ public sealed class LedgerOverlay
 
                 AddRow(_listArea, row++, $"{z.Name}  {z.Owned}/{z.Total}{tail}", 19, TextColor);
 
-                // 滚动窗口：_scroll 由上下方向键推动
-                var from = Mathf.Clamp(_scroll, 0, Mathf.Max(0, z.Missing.Count - 1));
+                // 视图窗口由 _cursor 推着走（MoveCursor 里维护 _viewTop）
+                var from = Mathf.Clamp(_viewTop, 0, Mathf.Max(0, z.Missing.Count - 1));
                 var shown = z.Missing.Skip(from).Take(MissingRows).ToList();
 
                 // 同一区域里若有同名物品（遗物常见：白愈厅有 2 个「圣咏诫律」），
@@ -475,22 +481,30 @@ public sealed class LedgerOverlay
                     if (dupNames.Contains(label) && !string.IsNullOrEmpty(m.Scene))
                         label += $"  <color=#8a8578>({m.Scene})</color>";
 
-                    // 选中行加箭头和淡黄底色提示
-                    var isSel = idx == _selected;
-                    if (isSel)
+                    // 光标行：▸ 标记；已确认追踪的：▶ 且描色更亮
+                    var isCursor = idx == _cursor;
+                    var isTracked = idx == _tracked;
+
+                    if (isTracked)
+                        label = "<color=#7fe0b8>▶</color> " + label;
+                    else if (isCursor)
                         label = "<color=#e8d98a>▸</color> " + label;
+                    else
+                        label = "   " + label;
 
                     AddIcon(_listArea, row, m.Icon, 2f);
                     AddRow(_listArea, row++, "        " + label, 19,
-                           isSel ? new Color(0.98f, 0.94f, 0.80f) : TextColor);
+                           isTracked ? new Color(0.62f, 0.93f, 0.78f)
+                                     : isCursor ? new Color(0.98f, 0.94f, 0.80f)
+                                                : TextColor);
                 }
 
-                // 显示「第几条 / 共几条」，有滚动时提示用方向键
+                // 显示窗口范围 / 总数
                 if (z.Missing.Count > MissingRows)
                 {
                     var end = Mathf.Min(from + MissingRows, z.Missing.Count);
                     AddRow(_listArea, row++,
-                           $"        {from + 1}–{end} / 共 {z.Missing.Count}   （↑↓ 滚动）",
+                           $"        {from + 1}–{end} / 共 {z.Missing.Count}",
                            15, DimColor);
                 }
 
@@ -546,7 +560,7 @@ public sealed class LedgerOverlay
                 }
             }
 
-            AddRow(_footerArea, 0, "F8 关闭  ←→ 换区域  ↑↓ 滚动  J/K 选中", 14, DimColor);
+            AddRow(_footerArea, 0, "F8 关闭   ←→ 换区域   ↑↓ 选择   Enter 追踪", 14, DimColor);
         }
         catch (Exception e)
         {

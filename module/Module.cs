@@ -114,15 +114,13 @@ public sealed class SilkLedgerModule : IModule
 
             if (_overlay.IsShown)
             {
-                // 方向键切区域（界面调试统一用方向键）
+                // 全部用方向键 + Enter，不占用 WASD/JKL 这些玩家常用键。
                 if (Input.GetKeyDown(KeyCode.LeftArrow)) _overlay.CycleZone(-1);
                 if (Input.GetKeyDown(KeyCode.RightArrow)) _overlay.CycleZone(1);
-                // 上下滚动缺失列表
-                if (Input.GetKeyDown(KeyCode.UpArrow)) _overlay.ScrollMissing(-1);
-                if (Input.GetKeyDown(KeyCode.DownArrow)) _overlay.ScrollMissing(1);
-                // J/K 选上一条 / 下一条，选中后才有追踪
-                if (Input.GetKeyDown(KeyCode.J)) _overlay.MoveSelection(-1);
-                if (Input.GetKeyDown(KeyCode.K)) _overlay.MoveSelection(1);
+                if (Input.GetKeyDown(KeyCode.UpArrow)) _overlay.MoveCursor(-1);
+                if (Input.GetKeyDown(KeyCode.DownArrow)) _overlay.MoveCursor(1);
+                if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+                    _overlay.ConfirmTrack();
             }
 
             if (Input.GetKeyDown(KeyCode.F10)) _diag?.Run();
@@ -178,7 +176,8 @@ public sealed class SilkLedgerModule : IModule
             _nextTrackCheck = now + 0.2f;
 
             var mapOpen = _mapProbe.IsMapOpen();
-            var id = _overlay.SelectedItemId;
+            // 只追踪「按 Enter 确认过」的那一条，光标移动不改变追踪目标
+            var id = _overlay.TrackedItemId;
 
             if (!mapOpen || string.IsNullOrEmpty(id) || _pins == null)
             {
