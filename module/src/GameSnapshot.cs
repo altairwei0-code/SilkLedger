@@ -662,6 +662,12 @@ public sealed class GameSnapshot
         }
         catch { }
 
+        // 5. 游戏本身就没给本地化名的（displayName 是 null 而不是空串）：
+        //    Lifeblood Syringe / Flea Brew。用坐标系里手工补的译名，
+        //    免得面板上中英混排。
+        var alias = ItemAliases.Of(fallback);
+        if (alias != null) return alias;
+
         return fallback;
     }
 
