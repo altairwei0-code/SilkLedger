@@ -46,6 +46,8 @@ public sealed class SilkLedgerModule : IModule
     private const float SceneCheckInterval = 0.5f;
     private float _nextTrackCheck;
     private string _lastTrackSig = "";
+    private string _lastMarkSig = "";
+    private string _savedAbilityField = "";
     private string _lastTrackedId = "";
     /// <summary>是否已经拍过能力基线（进存档后的第一帧）。</summary>
     private bool _abilityBaselineDone;
@@ -62,6 +64,10 @@ public sealed class SilkLedgerModule : IModule
     /// </summary>
     private string LearnedPath =>
         Path.Combine(_host.ConfigDirectory, "SilkLedger", "learned_abilities.json");
+
+    /// <summary>当前追踪目标（物品 id 或 ability:字段名）。重载后恢复用。</summary>
+    private string TrackPath =>
+        Path.Combine(_host.ConfigDirectory, "SilkLedger", "tracked.txt");
 
     public void Start(IModuleHost host)
     {
@@ -93,6 +99,23 @@ public sealed class SilkLedgerModule : IModule
             "换场景时自动导出。只写自己的 JSON，不碰存档。");
         _autoDumpInterval = _config.Bind("General", "Auto Dump Interval", 3f,
             "自动导出的最小间隔（秒）。");
+
+        // 恢复上次追踪的目标。热重载会新建实例，不恢复的话
+        // 每次按 F12 都得重新选一遍。
+        try
+        {
+            if (File.Exists(TrackPath))
+            {
+                var saved = File.ReadAllText(TrackPath).Trim();
+                if (!string.IsNullOrEmpty(saved))
+                {
+                    _lastTrackedId = saved.StartsWith("ability:") ? "" : saved;
+                    _savedAbilityField = saved.StartsWith("ability:") ? saved.Substring(8) : "";
+                    host.Log($"[track] 恢复上次目标: {saved}");
+                }
+            }
+        }
+        catch { }
 
         host.Log($"[module] v{Version} 已启动，导出到 {DumpPath}");
     }
@@ -221,6 +244,33 @@ public sealed class SilkLedgerModule : IModule
         return $"<color=#8fe0c8>追踪</color>  {a.Name}  ·  在{zoneName}";
     }
 
+    /// <summary>记住追踪目标。只在内容变化时写盘，避免每 0.2 秒刷一次磁盘。</summary>
+    private void SaveTracked(string key)
+    {
+        try
+        {
+            if (key == _savedTrackKey) return;
+            _savedTrackKey = key;
+
+            // 同步内存状态，这样面板关掉后还能继续追
+            if (key.StartsWith("ability:"))
+            {
+                _savedAbilityField = key.Substring(8);
+            }
+            else
+            {
+                _savedAbilityField = "";
+                _lastTrackedId = key;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(TrackPath)!);
+            File.WriteAllText(TrackPath, key);
+        }
+        catch { }
+    }
+
+    private string _savedTrackKey = "";
+
     private void UpdateTracking()
     {
         try
@@ -235,9 +285,17 @@ public sealed class SilkLedgerModule : IModule
             var mapOpen = QuickMapWatcher.IsOpen;
 
             // 能力页有选中的能力时，优先追踪能力（它没有坐标，走另一条路径）
-            var ability = _overlay.TrackedAbility;
+            // 面板开着：以面板选择为准。
+            // 面板关着：用重载前保存的目标（能力或物品二选一）。
+            var ability = _overlay.IsShown
+                ? _overlay.TrackedAbility
+                : (!string.IsNullOrEmpty(_savedAbilityField)
+                    ? _route?.Steps.FirstOrDefault(s => s.Field == _savedAbilityField && !s.Owned)
+                    : null);
+
             if (ability != null)
             {
+                SaveTracked("ability:" + ability.Field);
                 if (mapOpen)
                 {
                     _trackBar?.SetContent(DescribeAbility(ability));
@@ -257,12 +315,21 @@ public sealed class SilkLedgerModule : IModule
             }
 
             // 只追踪「按 Enter 确认过」的那一条，光标移动不改变追踪目标
-            var id = _overlay.TrackedItemId;
+            // 面板开着：用面板光标所在条目。
+            // 面板关着：用保存的目标（_lastTrackedId 由 SaveTracked 维护，
+            // 并在 Start 里从磁盘恢复，所以热重载也不会丢）。
+            string? id;
+            if (_overlay.IsShown)
+            {
+                id = _overlay.TrackedItemId;
+                if (!string.IsNullOrEmpty(id)) _lastTrackedId = id;
+            }
+            else
+            {
+                id = _lastTrackedId;
+            }
 
-            // 面板没开时 _report 可能还没建过，TrackedItemId 会是 null。
-            // 记住最后一次有效的追踪目标，这样关掉面板后浮条仍然跟着地图显示。
-            if (!string.IsNullOrEmpty(id)) _lastTrackedId = id;
-            else if (!string.IsNullOrEmpty(_lastTrackedId)) id = _lastTrackedId;
+            if (!string.IsNullOrEmpty(id)) SaveTracked(id!);
 
             // 诊断：状态变化时打一行，定位「为什么不显示」
             var sig = $"open={mapOpen} id={id ?? "(none)"} pins={(_pins != null)}";
@@ -321,7 +388,15 @@ public sealed class SilkLedgerModule : IModule
             if (mapScene != null)
                 _mapMarker!.Show(mapScene, new Vector2(pin.X, pin.Y), pin.Id);
             else
+            {
+                var msig = $"scene={pin.Scene} found=false";
+                if (msig != _lastMarkSig)
+                {
+                    _lastMarkSig = msig;
+                    _host.Log($"[mark] {msig}");
+                }
                 _mapMarker?.Hide();
+            }
         }
         catch (Exception e)
         {

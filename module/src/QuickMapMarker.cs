@@ -65,28 +65,29 @@ public sealed class QuickMapMarker
         {
             if (mapScene == null)
             {
+                Note("mapScene=null");
                 Hide();
                 return;
             }
 
             var comp = mapScene as Component;
-            if (comp == null) { Hide(); return; }
+            if (comp == null) { Note("not a Component"); Hide(); return; }
 
             // 房间在地图上没解锁时不显示（避免剧透未探索区域）
-            if (!IsMapped(mapScene)) { Hide(); return; }
+            if (!IsMapped(mapScene)) { Note("IsMapped=false"); Hide(); return; }
 
             if (!_built) Build();
-            if (_root == null || _dot == null) return;
+            if (_root == null || _dot == null) { Note("UI 没建起来"); return; }
 
             // 世界坐标 → 屏幕坐标
             var world = comp.transform.position +
                         new Vector3(localPos.x, localPos.y, 0f) * SceneUnitToMapUnit;
 
             var cam = GetCamera();
-            if (cam == null) { Hide(); return; }
+            if (cam == null) { Note("没有相机"); Hide(); return; }
 
             var screen = cam.WorldToScreenPoint(world);
-            if (screen.z < 0f) { Hide(); return; }
+            if (screen.z < 0f) { Note("点在相机后面"); Hide(); return; }
 
             // Canvas 是 ScreenSpaceOverlay，所以屏幕坐标直接就是 anchoredPosition
             // （锚点设在左下角，pivot 也设左下角）
@@ -101,12 +102,24 @@ public sealed class QuickMapMarker
             }
 
             if (!_root.activeSelf) _root.SetActive(true);
+
+            // 位置变化时打一次，方便判断标点落在哪
+            var posSig = $"{label}@{screen.x:0},{screen.y:0} world={world.x:0.#},{world.y:0.#}";
+            Note(posSig);
         }
         catch (Exception e)
         {
             _log.LogWarning($"[mark] 更新标记失败: {e.Message}");
             Hide();
         }
+    }
+
+    private string _lastNote = "";
+    private void Note(string s)
+    {
+        if (s == _lastNote) return;
+        _lastNote = s;
+        _log.LogInfo($"[mark] {s}");
     }
 
     public void Hide()
