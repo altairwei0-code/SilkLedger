@@ -7,9 +7,17 @@
 - 收集品图标：`GrabIcon` 只查顶层字段，而图标实际在 `states[].Icon` /
   `singleIcons[]` 里，导致 Dresses / Quill / Slab Key / Silk Grub 等 8 个没图标。
   改为优先调游戏自带的 `GetCollectionIcon` / `GetPopupIcon`，再退回状态列表。
-- 图标方法调用参数类型不对：`GetIcon(ReadSource)` 和
-  `GetInventorySprite(IconVariants)` 都收枚举，原来传 false / null 装不进值类型
-  参数，异常被 catch 吞掉，这两条一直是空转。改为按参数类型造默认值。
+- 反射调用参数类型不对，是一整类 bug：
+  - `CollectableItem.GetDisplayName(ReadSource)` 传 false
+  - `CollectableItem.GetIcon(ReadSource)` 传 false
+  - `ToolItem.GetInventorySprite(IconVariants)` 传 null
+  枚举是值类型，装不进去就抛 ArgumentException，外面 `catch {}` 一包，
+  三处全部静默失效。`GetDisplayName` 失效导致 Dresses / Blue Goop Jar /
+  Slab Key 显示英文内部名。
+  统一改为 `DefaultOf(ParameterType)`：枚举取 0 号值，其它值类型用
+  Activator，引用类型 null。
+- 收集品名字：`CollectableItemStates` 顶层 `displayName` 是空的，
+  真名在 `states[].DisplayName`。`LocalisedName` 补上这条回退。
 - `build_pins.py` 把 `pins.json` 当输入时会继承误写入的条目，现在只接受
   能从数据源重新推导出来的记录。
 - 面板高度固定 707px（列表区约 598px），加了滚动提示行后 6 条会溢出到框外。

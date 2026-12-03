@@ -475,6 +475,9 @@ public sealed class GameSnapshot
     private string LocalisedName(object item, string fallback)
     {
         // 1. 游戏自带的 GetDisplayName —— 它内部会走本地化
+        //    签名是 GetDisplayName(ReadSource) -> string，参数是枚举。
+        //    以前传 false：值类型装不进去，异常被吞，等于一直没生效，
+        //    所以 Dresses / Blue Goop Jar / Slab Key 这些才显示英文内部名。
         try
         {
             var mi = item.GetType().GetMethod("GetDisplayName",
@@ -482,7 +485,10 @@ public sealed class GameSnapshot
             if (mi != null)
             {
                 var ps = mi.GetParameters();
-                var v = mi.Invoke(item, ps.Length == 1 ? new object?[] { false } : null);
+                var args = new object?[ps.Length];
+                for (var i = 0; i < ps.Length; i++)
+                    args[i] = DefaultOf(ps[i].ParameterType);
+                var v = mi.Invoke(item, args);
                 if (v is string s && !string.IsNullOrWhiteSpace(s)) return s;
             }
         }
@@ -530,6 +536,26 @@ public sealed class GameSnapshot
                 var key = Member(ls, "Key") as string;
                 var text = LanguageGet(key, sheet);
                 if (!string.IsNullOrWhiteSpace(text)) return text!;
+            }
+        }
+        catch { }
+
+        // 4. 收集品：顶层 displayName 是空的，名字在 states[].DisplayName 里
+        //    （Quill / Growstone / Dresses / Slab Key 这些都是）
+        try
+        {
+            if (Member(item, "states") is System.Collections.IEnumerable states)
+            {
+                foreach (var st in states)
+                {
+                    if (st == null) continue;
+                    var ls = Member(st, "DisplayName");
+                    if (ls == null) continue;
+                    var sheet = Member(ls, "Sheet") as string;
+                    var key = Member(ls, "Key") as string;
+                    var text = LanguageGet(key, sheet);
+                    if (!string.IsNullOrWhiteSpace(text)) return text!;
+                }
             }
         }
         catch { }
