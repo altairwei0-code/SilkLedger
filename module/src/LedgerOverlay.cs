@@ -38,10 +38,10 @@ public sealed class LedgerOverlay
     /// <summary>已确认追踪的条目下标。-1 表示没确认。</summary>
     private int _tracked = -1;
     /// <summary>
-    /// 页面：0 = 区域列表，1 = 能力列表。
-    /// ← → 在区域间循环，走到头再按就切到能力页。
+    /// 光标是否落在能力段（true）还是区域物品段（false）。
+    /// 两部分拼成一个列表，↑↓ 可以一路选过去，不用翻页。
     /// </summary>
-    private int _page;
+    private bool _onAbility;
     /// <summary>视图窗口顶部对应的条目下标。由光标推动，不单独控制。</summary>
     private int _viewTop;
     /// <summary>追踪信息，由外部（Module）在有地图时算好塞进来。</summary>
@@ -345,24 +345,13 @@ public sealed class LedgerOverlay
         {
             if (_report == null) return;
 
-            // 能力页：光标落在第一个未获得的能力上
-            if (_page == 1)
-            {
-                var pending = _route?.Steps.Where(s => !s.Owned).ToList();
-                if (pending == null || pending.Count == 0) { _cursor = -1; _tracked = -1; return; }
-                _cursor = 0;
-                _viewTop = 0;
-                _tracked = 0;
-                return;
-            }
+            var total = RowCount();
+            if (total == 0) { _cursor = -1; _tracked = -1; _onAbility = false; return; }
 
-            if (_report.Zones.Count == 0) return;
-            var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
-            if (z.Missing.Count == 0) { _cursor = -1; _tracked = -1; return; }
-
-            if (_cursor < 0 || _cursor >= z.Missing.Count) _cursor = 0;
+            if (_cursor < 0 || _cursor >= total) _cursor = 0;
             _viewTop = 0;
             _tracked = _cursor;
+            _onAbility = _cursor >= ZoneItemCount();
         }
         catch { }
     }
@@ -372,31 +361,13 @@ public sealed class LedgerOverlay
     {
         try
         {
-            if (_report == null) return;
+            if (_report == null || _report.Zones.Count == 0) return;
 
-            // 区域页 → 能力页（只支持两个页面，够用）
-            if (_page == 1)
-            {
-                _page = 0;
-                _zoneIndex = delta > 0 ? 0 : Mathf.Max(0, _report.Zones.Count - 1);
-            }
-            else
-            {
-                var next = _zoneIndex + delta;
-                if (next < 0 || next >= _report.Zones.Count)
-                {
-                    // 走出区域列表 → 切到能力页
-                    _page = 1;
-                }
-                else
-                {
-                    _zoneIndex = next;
-                }
-            }
-
+            _zoneIndex = (_zoneIndex + delta + _report.Zones.Count) % _report.Zones.Count;
             _cursor = -1;
             _tracked = -1;
             _viewTop = 0;
+            _onAbility = false;
             AutoSelectFirst();
             Refresh();
         }
@@ -411,45 +382,24 @@ public sealed class LedgerOverlay
     {
         try
         {
-            if (_page == 1) { MoveAbilityCursor(delta); return; }
+            var total = RowCount();
+            if (total == 0) { _cursor = -1; Refresh(); return; }
 
-            if (_report == null || _report.Zones.Count == 0) return;
-            var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
-            if (z.Missing.Count == 0) { _cursor = -1; Refresh(); return; }
-
-            // 第一次按方向键：落在第一条
             if (_cursor < 0) _cursor = 0;
             else
             {
                 var next = _cursor + delta;
-                // 到头就停，不循环（循环会让人分不清首尾）
-                if (next < 0 || next >= z.Missing.Count) return;
+                // 到头就停，不循环
+                if (next < 0 || next >= total) return;
                 _cursor = next;
             }
 
-            EnsureCursorVisible(z.Missing.Count);
-            _tracked = _cursor;   // 停在哪条就追哪条，不用再按 Enter
+            EnsureCursorVisible(total);
+            _tracked = _cursor;
+            _onAbility = _cursor >= ZoneItemCount();
             Refresh();
         }
         catch (Exception e) { _log.LogError($"[ui] MoveCursor 失败: {e}"); }
-    }
-
-    private void MoveAbilityCursor(int delta)
-    {
-        var pending = _route?.Steps.Where(s => !s.Owned).ToList();
-        if (pending == null || pending.Count == 0) { _cursor = -1; Refresh(); return; }
-
-        if (_cursor < 0) _cursor = 0;
-        else
-        {
-            var next = _cursor + delta;
-            if (next < 0 || next >= pending.Count) return;
-            _cursor = next;
-        }
-
-        EnsureCursorVisible(pending.Count);
-        _tracked = _cursor;
-        Refresh();
     }
 
     /// <summary>让光标落在可见窗口内，必要时推窗口。</summary>
@@ -502,78 +452,33 @@ public sealed class LedgerOverlay
     private string ZoneCounter(GameSnapshot.Report r) =>
         r.Zones.Count == 0 ? "" : $"{Mathf.Clamp(_zoneIndex, 0, r.Zones.Count - 1) + 1}/{r.Zones.Count}";
 
-    /// <summary>
-    /// 能力页：列出还没拿到的能力，光标可选中并追踪。
-    /// 数据来自 route.json（主线顺序），已拥有的划掉不显示。
-    /// </summary>
-    private void RenderAbilityPage(GameSnapshot.Report r)
+    /// <summary>当前区域的缺失物品条数。</summary>
+    private int ZoneItemCount()
     {
-        try
-        {
-            AddRow(_headerArea, 0, "能力", 26, AccentColor);
-            var owned = r.Abilities.FindAll(a => a.Owned).Count;
-            var cc = AddRow(_headerArea, 0, $"{owned}/{r.Abilities.Count}", 16, DimColor);
-            cc.alignment = TextAnchor.MiddleRight;
-
-            var row = 0;
-            if (_route == null || _route.Count == 0)
-            {
-                AddRow(_listArea, row++, "没有能力流程表", 19, DimColor);
-                return;
-            }
-
-            var pending = _route.Steps.Where(s => !s.Owned).ToList();
-            if (pending.Count == 0)
-            {
-                AddRow(_listArea, row++, "全部已获得", 19, new Color(0.62f, 0.93f, 0.78f));
-                return;
-            }
-
-            // 光标按「未获得」的顺序数
-            if (_cursor >= pending.Count) _cursor = pending.Count - 1;
-            if (_tracked >= pending.Count) _tracked = -1;
-
-            var from = Mathf.Clamp(_viewTop, 0, Mathf.Max(0, pending.Count - 1));
-            var shown = pending.Skip(from).Take(MissingRows).ToList();
-
-            for (var i = 0; i < shown.Count; i++)
-            {
-                var s = shown[i];
-                var idx = from + i;
-                var isCursor = idx == _cursor;
-                var isTracked = idx == _tracked;
-
-                var mark = isTracked ? "<color=#7fe0b8>▶</color> "
-                         : isCursor ? "<color=#e8d98a>▸</color> " : "   ";
-
-                var where = ZoneNames.Of(s.Zone);
-                AddRow(_listArea, row++, $"{mark}{s.Name}   <color=#8a8578>{where}</color>",
-                       19, isTracked ? new Color(0.62f, 0.93f, 0.78f)
-                          : isCursor ? new Color(0.98f, 0.94f, 0.80f)
-                                     : TextColor);
-
-                // 选中项显示获取提示
-                if (isCursor && !string.IsNullOrEmpty(s.Hint))
-                    AddRow(_listArea, row++, "      " + s.Hint, 15, DimColor);
-            }
-
-            if (pending.Count > MissingRows)
-            {
-                var end = Mathf.Min(from + MissingRows, pending.Count);
-                AddRow(_listArea, row++, $"        {from + 1}–{end} / 共 {pending.Count}", 15, DimColor);
-            }
-        }
-        catch (Exception e) { _log.LogError($"[ui] RenderAbilityPage 失败: {e}"); }
+        if (_report == null || _report.Zones.Count == 0) return 0;
+        return _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)].Missing.Count;
     }
 
-    /// <summary>能力页当前选中的那个步骤（未获得列表里的下标）。没有就 null。</summary>
+    /// <summary>未获得的能力条数。</summary>
+    private int PendingAbilityCount() =>
+        _route?.Steps.Count(s => !s.Owned) ?? 0;
+
+    /// <summary>统一列表总行数 = 区域物品 + 未获得能力。</summary>
+    private int RowCount() => ZoneItemCount() + PendingAbilityCount();
+
+    /// <summary>未获得的能力列表（按主线顺序）。</summary>
+    private List<Route.Step> PendingAbilities() =>
+        _route?.Steps.Where(s => !s.Owned).ToList() ?? new List<Route.Step>();
+
+    /// <summary>光标落在能力段时返回该步骤；落在物品段返回 null。</summary>
     public Route.Step? TrackedAbility
     {
         get
         {
-            if (_page != 1 || _route == null || _tracked < 0) return null;
-            var pending = _route.Steps.Where(s => !s.Owned).ToList();
-            return _tracked < pending.Count ? pending[_tracked] : null;
+            if (!_onAbility || _route == null || _tracked < 0) return null;
+            var pending = PendingAbilities();
+            var i = _tracked - ZoneItemCount();
+            return i >= 0 && i < pending.Count ? pending[i] : null;
         }
     }
 
@@ -597,13 +502,6 @@ public sealed class LedgerOverlay
             ClearArea(_listArea);
             ClearArea(_footerArea);
 
-            if (_page == 1)
-            {
-                RenderAbilityPage(r);
-                AddRow(_footerArea, 0, "F8 关闭   ← → 换页   ↑↓ 选择", 14, DimColor);
-                return;
-            }
-
             // 标题：区域名 + 右侧「3/20」
             AddRow(_headerArea, 0, r.ZoneName, 26, AccentColor);
             var counter = ZoneCounter(r);
@@ -615,46 +513,49 @@ public sealed class LedgerOverlay
 
             var row = 0;
 
-            // 当前区域进度
+            // 统一列表：当前区域的缺失物品 + 未获得的能力，光标一路选下去
+            var zoneItems = r.Zones.Count == 0
+                ? new List<GameSnapshot.ItemState>()
+                : r.Zones[Mathf.Clamp(_zoneIndex, 0, r.Zones.Count - 1)].Missing;
+            var abilities = PendingAbilities();
+            var total = zoneItems.Count + abilities.Count;
+
+            var from = Mathf.Clamp(_viewTop, 0, Mathf.Max(0, total - 1));
+
+            // ---- 区域进度头 ----
             if (r.Zones.Count > 0)
             {
                 var z = r.Zones[Mathf.Clamp(_zoneIndex, 0, r.Zones.Count - 1)];
                 var left = z.Total - z.Owned;
-                var tail = left > 0
+                var tail2 = left > 0
                     ? $"  <color=#c9a227>还缺 {left}</color>"
                     : "  <color=#6fae6f>已集齐</color>";
+                AddRow(_listArea, row++, $"{z.Name}  {z.Owned}/{z.Total}{tail2}", 19, TextColor);
+            }
 
-                AddRow(_listArea, row++, $"{z.Name}  {z.Owned}/{z.Total}{tail}", 19, TextColor);
-
-                // 视图窗口由 _cursor 推着走（MoveCursor 里维护 _viewTop）
-                var from = Mathf.Clamp(_viewTop, 0, Mathf.Max(0, z.Missing.Count - 1));
-                var shown = z.Missing.Skip(from).Take(MissingRows).ToList();
-
-                // 同一区域里若有同名物品（遗物常见：白愈厅有 2 个「圣咏诫律」），
-                // 在后面补场景名区分，否则两行长得一模一样，不知道去哪找哪个。
-                var dupNames = shown.GroupBy(m => m.Display)
+            // 同区域重名物品（白愈厅 2 个「圣咏诫律」）加场景名区分
+            var dupNames = zoneItems.GroupBy(m => m.Display)
                                     .Where(g => g.Count() > 1)
                                     .Select(g => g.Key)
                                     .ToHashSet();
 
-                for (var i = 0; i < shown.Count; i++)
+            var shownEnd = Mathf.Min(from + MissingRows, total);
+            for (var idx = from; idx < shownEnd; idx++)
+            {
+                var isCursor = idx == _cursor;
+                var isTracked = idx == _tracked;
+
+                if (idx < zoneItems.Count)
                 {
-                    var m = shown[i];
-                    var idx = from + i;
+                    // ---- 物品行 ----
+                    var m = zoneItems[idx];
                     var label = m.Display;
                     if (dupNames.Contains(label) && !string.IsNullOrEmpty(m.Scene))
                         label += $"  <color=#8a8578>({m.Scene})</color>";
 
-                    // 光标行：▸ 标记；已确认追踪的：▶ 且描色更亮
-                    var isCursor = idx == _cursor;
-                    var isTracked = idx == _tracked;
-
-                    if (isTracked)
-                        label = "<color=#7fe0b8>▶</color> " + label;
-                    else if (isCursor)
-                        label = "<color=#e8d98a>▸</color> " + label;
-                    else
-                        label = "   " + label;
+                    label = isTracked ? "<color=#7fe0b8>▶</color> " + label
+                          : isCursor  ? "<color=#e8d98a>▸</color> " + label
+                                      : "   " + label;
 
                     AddIcon(_listArea, row, m.Icon, 2f);
                     AddRow(_listArea, row++, "        " + label, 19,
@@ -662,63 +563,31 @@ public sealed class LedgerOverlay
                                      : isCursor ? new Color(0.98f, 0.94f, 0.80f)
                                                 : TextColor);
                 }
-
-                // 显示窗口范围 / 总数
-                if (z.Missing.Count > MissingRows)
+                else
                 {
-                    var end = Mathf.Min(from + MissingRows, z.Missing.Count);
-                    AddRow(_listArea, row++,
-                           $"        {from + 1}–{end} / 共 {z.Missing.Count}",
-                           15, DimColor);
-                }
+                    // ---- 能力行 ----
+                    var a = abilities[idx - zoneItems.Count];
+                    var where = ZoneNames.Of(a.Zone);
+                    var label = $"{a.Name}   <color=#8a8578>{where}</color>";
 
-                if (r.UnmappedItems > 0)
-                    AddRow(_listArea, row++, $"  另有 {r.UnmappedItems} 件无位置，未计入区域", 15, DimColor);
+                    label = isTracked ? "<color=#7fe0b8>▶</color> " + label
+                          : isCursor  ? "<color=#e8d98a>▸</color> " + label
+                                      : "   " + label;
 
-                row++; // 空行
-            }
-
-            // 主线能力
-            var owned = r.Abilities.FindAll(a => a.Owned).Count;
-            AddRow(_listArea, row++, $"主线能力  {owned}/{r.Abilities.Count}", 19, AccentColor);
-
-            if (_route != null && _route.Count > 0)
-            {
-                var nextShown = false;
-                // 4 步：能力段一共 5 行（标题 + 4），再多就压到缺失列表
-                foreach (var step in _route.Steps.Take(4))
-                {
-                    if (step.Owned)
-                    {
-                        AddRow(_listArea, row++, "✓ " + step.Name, 18, new Color(0.44f, 0.68f, 0.44f));
-                        continue;
-                    }
-
-                    if (!nextShown)
-                    {
-                        nextShown = true;
-                        AddRow(_listArea, row++, "▶ " + step.Name + "  " + ZoneNames.Of(step.Zone), 18,
-                               new Color(0.88f, 0.83f, 0.54f));
-                        if (!string.IsNullOrEmpty(step.Hint))
-                            AddRow(_listArea, row++, "   " + step.Hint, 15, DimColor);
-                    }
-                    else
-                    {
-                        AddRow(_listArea, row++, "○ " + step.Name, 18, new Color(0.35f, 0.35f, 0.32f));
-                    }
-                }
-            }
-            else
-            {
-                foreach (var a in r.Abilities)
-                {
-                    var mark = a.Owned ? "✓ " : "○ ";
-                    var col = a.Owned ? new Color(0.44f, 0.68f, 0.44f) : new Color(0.35f, 0.35f, 0.32f);
-                    AddRow(_listArea, row++, mark + a.Label, 13, col);
+                    AddRow(_listArea, row++, "     " + label, 19,
+                           isTracked ? new Color(0.62f, 0.93f, 0.78f)
+                                     : isCursor ? new Color(0.98f, 0.94f, 0.80f)
+                                                : new Color(0.72f, 0.72f, 0.68f));
                 }
             }
 
-            AddRow(_footerArea, 0, "F8 关闭   ←→ 换区域   ↑↓ 选择   Enter 追踪", 14, DimColor);
+            if (total > MissingRows)
+                AddRow(_listArea, row++, $"        {from + 1}–{shownEnd} / 共 {total}", 15, DimColor);
+
+            if (r.UnmappedItems > 0)
+                AddRow(_listArea, row++, $"  另有 {r.UnmappedItems} 件无位置，未计入区域", 15, DimColor);
+
+            AddRow(_footerArea, 0, "F8 关闭   ←→ 换区域   ↑↓ 选择", 14, DimColor);
         }
         catch (Exception e)
         {
