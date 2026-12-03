@@ -123,7 +123,38 @@ public sealed class GameSnapshot
         return _pd != null;
     }
 
-    private string SceneName => Member(_gm, "sceneName") as string ?? "";
+    /// <summary>
+    /// 当前场景名。GameManager.sceneName 是字段，缓存 FieldInfo 避免每帧
+    /// 遍历父类链做反射查找（那是明显的性能开销）。
+    /// </summary>
+    private string SceneName
+    {
+        get
+        {
+            if (_gm == null) return "";
+            try
+            {
+                _sceneField ??= FindInstanceField(_gm.GetType(), "sceneName");
+                return _sceneField?.GetValue(_gm) as string ?? "";
+            }
+            catch { return ""; }
+        }
+    }
+
+    private System.Reflection.FieldInfo? _sceneField;
+
+    /// <summary>沿继承链找实例字段并缓存。</summary>
+    private static System.Reflection.FieldInfo? FindInstanceField(Type t, string name)
+    {
+        const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic |
+                               BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        for (var c = t; c != null && c != typeof(object); c = c.BaseType)
+        {
+            var f = c.GetField(name, F);
+            if (f != null) return f;
+        }
+        return null;
+    }
 
     /// <summary>
     /// 存档是否已真正加载完。开场序列 / 主菜单里的 PlayerData 是空模版，
@@ -159,21 +190,80 @@ public sealed class GameSnapshot
         return null;
     }
 
+    /// <summary>
+    /// 沿继承链读实例成员。查找结果按 (类型, 名字) 缓存 —— 每次 GetField 都要
+    /// 现场走一遍父类链，在每帧路径上累积起来很可观。
+    /// </summary>
     private static object? Member(object? o, string name)
     {
         if (o == null) return null;
         const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-        for (var c = o.GetType(); c != null; c = c.BaseType)
+
+        var key = (o.GetType(), name);
+        if (!MemberCache.TryGetValue(key, out var acc))
         {
-            var pi = c.GetProperty(name, F | BindingFlags.DeclaredOnly);
-            if (pi != null) { try { return pi.GetValue(o); } catch { } }
-            var fi = c.GetField(name, F | BindingFlags.DeclaredOnly);
-            if (fi != null) { try { return fi.GetValue(o); } catch { } }
+            acc = null;
+            for (var c = o.GetType(); c != null; c = c.BaseType)
+            {
+                var pi = c.GetProperty(name, F | BindingFlags.DeclaredOnly);
+                if (pi != null) { acc = pi; break; }
+                var fi = c.GetField(name, F | BindingFlags.DeclaredOnly);
+                if (fi != null) { acc = fi; break; }
+            }
+            MemberCache[key] = acc;
         }
-        return null;
+
+        try
+        {
+            return acc switch
+            {
+                System.Reflection.PropertyInfo p => p.GetValue(o),
+                System.Reflection.FieldInfo f => f.GetValue(o),
+                _ => null,
+            };
+        }
+        catch { return null; }
     }
 
+    private static readonly Dictionary<(Type, string), object?> MemberCache = new();
+
     private bool PBool(string f) => Member(_pd, f) is bool b && b;
+
+    /// <summary>
+    /// 只读能力开关，不建目录、不取图标、不查本地化。
+    /// 每帧调用的路径必须用这个——完整 Build() 要把 65 工具 + 87 收藏 + 21 遗物
+    /// 全部反射 + 取 Sprite + 查 Language，一次上百毫秒，会看出明显卡顿。
+    /// 返回 null 表示存档还没准备好。
+    /// </summary>
+    public List<(string Field, string Label, bool Owned)>? ReadAbilityFlags()
+    {
+        try
+        {
+            if (!EnsureReady()) return null;
+            var list = new List<(string, string, bool)>(Abilities.Length);
+            foreach (var (f, l) in Abilities)
+                list.Add((f, l, PBool(f)));
+            return list;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>当前场景名，供轻量调用方用。避免每次都反射扫 AppDomain。</summary>
+    public string CurrentScene
+    {
+        get
+        {
+            try { return EnsureReady() ? SceneName : ""; }
+            catch { return ""; }
+        }
+    }
+
+    /// <summary>场景名 → 区域枚举名（DOCKS / GREYMOOR...）。只查枚举，不查本地化。</summary>
+    public string ZoneOfScene(string scene)
+    {
+        try { return ResolveZoneEnum(scene); }
+        catch { return ""; }
+    }
 
     private int PInt(string f, int fb = 0) => Member(_pd, f) switch
     {

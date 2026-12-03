@@ -2,6 +2,20 @@
 
 ## 0.2.1
 
+### 性能（修卡顿）
+
+游戏里出现约半秒一次的规律卡顿，三个原因都在每帧路径上：
+
+- **自动导出没有限流**：`_nextAuto` 只在换场景时推进，场景不变时每帧都会
+  往下跑到 `SceneOf()` —— 那是在遍历 `AppDomain.GetAssemblies()` 做反射。
+  加 `SceneCheckInterval`（0.5 秒）独立限流。
+- **能力学习跑完整快照**：每 0.25 秒执行一次 `Build()`，把 65 工具 + 87 收藏
+  + 21 遗物全部反射取值 + 取 Sprite + 查本地化，一次上百毫秒。
+  改为新增的 `ReadAbilityFlags()`，只读 14 个布尔值。
+- **反射查找无缓存**：`Member()` 每次都要现场走一遍父类链找字段/属性。
+  按 (类型, 名称) 缓存 `FieldInfo`/`PropertyInfo`；`GameManager.sceneName`
+  也单独缓存字段句柄。
+
 ### 修复
 
 - 收集品图标：`GrabIcon` 只查顶层字段，而图标实际在 `states[].Icon` /

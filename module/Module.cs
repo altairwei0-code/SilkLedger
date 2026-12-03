@@ -36,6 +36,11 @@ public sealed class SilkLedgerModule : IModule
     private float _nextAuto;
     private bool _updateErrorLogged;
     private float _nextLearnCheck;
+    /// <summary>下次检查换场景的时间。以前漏了这个，导致每帧都做反射扫描。</summary>
+    private float _nextSceneCheck;
+    private const float SceneCheckInterval = 0.5f;
+    /// <summary>是否已经拍过能力基线（进存档后的第一帧）。</summary>
+    private bool _abilityBaselineDone;
     /// <summary>上一次看到的能力状态，用来发现「刚刚拿到」的那一刻。</summary>
     private Dictionary<string, bool> _lastAbilities = new();
 
@@ -96,9 +101,9 @@ public sealed class SilkLedgerModule : IModule
                 _overlay.Toggle();
             }
 
-            // 能力可能在原地拿到（不过场景），所以每帧都对比一次。
-            // 一次 SetPlayerDataBool 很快，靠换场景事件抓会漏。
-            if (_snapshot.IsSaveLoaded) LearnAbilities(SceneOf());
+            // 能力可能在原地拿到（不过场景），所以要定期对比；
+            // 但绝不能每帧跑完整快照——那会把帧率拖垮。LearnAbilities 自己限流。
+            LearnAbilities();
 
             if (_overlay.IsShown)
             {
@@ -112,9 +117,13 @@ public sealed class SilkLedgerModule : IModule
 
             if (Input.GetKeyDown(KeyCode.F10)) _diag?.Run();
 
-            if (!_autoDump.Value || Time.unscaledTime < _nextAuto) return;
+            // 注意：_nextAuto 只在换场景时推进，所以这里必须自己限流。
+            // 以前是每帧都往下走 → 每帧跑 SceneOf()（遍历 AppDomain 所有程序集），
+            // 那是半秒一次卡顿的主要原因。
+            if (!_autoDump.Value || Time.unscaledTime < _nextSceneCheck) return;
+            _nextSceneCheck = Time.unscaledTime + SceneCheckInterval;
 
-            var scene = _snapshot.IsSaveLoaded ? SceneOf() : "";
+            var scene = _snapshot.IsSaveLoaded ? _snapshot.CurrentScene : "";
             if (string.IsNullOrEmpty(scene) || scene == _lastScene) return;
 
             _lastScene = scene;
@@ -134,41 +143,58 @@ public sealed class SilkLedgerModule : IModule
     /// <summary>
     /// 对比能力状态，新变 true 的记下当前场景/区域。
     /// 只追加不覆盖，已经学到的不会被后来的场景改掉。
+    ///
+    /// 性能：只读 14 个布尔值（ReadAbilityFlags），不建目录、不取图标。
+    /// 一秒钟最多跑 4 次，单次开销是「14 次反射读字段」量级，可以忽略。
     /// </summary>
-    private void LearnAbilities(string scene)
+    private void LearnAbilities()
     {
         try
         {
-            // 每帧调用，没有新解锁就别碰磁盘
             var now = Time.unscaledTime;
             if (now < _nextLearnCheck) return;
-            _nextLearnCheck = now + 0.25f;
+            _nextLearnCheck = now + 0.5f;
 
-            var r = _snapshot.Build();
-            if (r == null) return;
+            var flags = _snapshot.ReadAbilityFlags();
+            if (flags == null) return;
+
+            var scene = _snapshot.CurrentScene;
+            if (string.IsNullOrEmpty(scene)) return;
+
+            // 第一次观察只记录基线，不判定「刚解锁」。
+            // 否则进存档那一刻，已经拥有的能力会全部被当成刚拿到，
+            // 记到开场场景下，数据全错。
+            if (!_abilityBaselineDone)
+            {
+                foreach (var (field, _, owned) in flags) _lastAbilities[field] = owned;
+                _abilityBaselineDone = true;
+                return;
+            }
 
             var learned = LoadLearned();
             var changed = false;
+            var zone = "";   // 只有真要写盘时才去查区域（那步比读 bool 贵）
 
-            foreach (var a in r.Abilities)
+            foreach (var (field, label, owned) in flags)
             {
-                var wasOwned = _lastAbilities.TryGetValue(a.Field, out var prev) && prev;
-                _lastAbilities[a.Field] = a.Owned;
+                var wasOwned = _lastAbilities.TryGetValue(field, out var prev) && prev;
+                _lastAbilities[field] = owned;
 
-                // 从「没有」变成「有」的那一帧
-                if (!a.Owned || wasOwned) continue;
-                if (learned.Any(x => x.Field == a.Field)) continue;
+                if (!owned || wasOwned) continue;
+                if (learned.Any(x => x.Field == field)) continue;
+
+                if (zone.Length == 0) zone = _snapshot.ZoneOfScene(scene);
 
                 learned.Add(new LearnedAbility
                 {
-                    Field = a.Field,
-                    Label = a.Label,
+                    Field = field,
+                    Label = label,
                     Scene = scene,
-                    Zone = r.Zone,
-                    ZoneName = r.ZoneName,
+                    Zone = zone,
+                    ZoneName = "",
                 });
                 changed = true;
-                _host.Log($"[learn] {a.Label} 首次出现在 {scene} ({r.ZoneName})");
+                _host.Log($"[learn] {label} 首次出现在 {scene} ({zone})");
             }
 
             if (!changed) return;
@@ -235,23 +261,6 @@ public sealed class SilkLedgerModule : IModule
             if (r != null) _overlay.SetReport(r);
         }
         catch (Exception e) { _host.Error($"[module] 刷新面板失败: {e}"); }
-    }
-
-    private static string SceneOf()
-    {
-        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            if (asm.GetName().Name != "Assembly-CSharp") continue;
-            var t = asm.GetType("GameManager", false);
-            var inst = t?.GetProperty("instance",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
-                System.Reflection.BindingFlags.Static)?.GetValue(null);
-            if (inst == null) return "";
-            return t!.GetField("sceneName",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
-                System.Reflection.BindingFlags.Instance)?.GetValue(inst) as string ?? "";
-        }
-        return "";
     }
 
     private void Dump(string reason)
