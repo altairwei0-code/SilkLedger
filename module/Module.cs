@@ -565,11 +565,29 @@ public sealed class SilkLedgerModule : IModule
     /// <summary>
     /// 现有代码用 BepInEx 的 ManualLogSource，这里做一个适配，
     /// 让它们继续按老接口工作，避免大改。
+    ///
+    /// 注意：整个模块只建一个实例并复用。以前每次调用都新建一个并加进
+    /// Logger.Sources，而 Start 里有 10 处调用 —— 每按一次 F12 就泄漏
+    /// 10 个监听器，日志会重复输出且内存缓慢增长。
     /// </summary>
     private static BepInEx.Logging.ManualLogSource MakeLogSource(IModuleHost host)
     {
-        var source = new BepInEx.Logging.ManualLogSource("SilkLedger");
-        BepInEx.Logging.Logger.Sources.Add(source);
-        return source;
+        // 热重载会加载新程序集，静态字段会重新初始化，所以不能用 Lazy 缓存。
+        // 正确做法：先去 Logger.Sources 找同名的，有就复用。
+        // 否则每按一次 F12 就多注册 10 个监听器，日志重复、内存缓慢增长。
+        try
+        {
+            foreach (var existing in BepInEx.Logging.Logger.Sources)
+            {
+                if (existing is BepInEx.Logging.ManualLogSource m
+                    && m.SourceName == "SilkLedger")
+                    return m;
+            }
+        }
+        catch { }
+
+        var src = new BepInEx.Logging.ManualLogSource("SilkLedger");
+        BepInEx.Logging.Logger.Sources.Add(src);
+        return src;
     }
 }

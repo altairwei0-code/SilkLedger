@@ -35,6 +35,15 @@
 `data/route.json` 补了 `scene` 字段（16 个能力里 9 个能确定具体场景，
 从 playmakers 的 hasXxx 开关位置读出来的）。
 
+### 修复：日志监听器泄漏
+
+`MakeLogSource` 每次调用都新建一个 `ManualLogSource` 并加进
+`Logger.Sources`，而 `Start()` 里有 10 处调用。
+每按一次 F12 就多注册 10 个监听器 —— 日志重复输出、内存缓慢增长。
+
+改为先去 `Logger.Sources` 找同名的复用。不能用静态 Lazy 缓存：
+热重载会加载新程序集，静态字段重新初始化，反而会再注册一遍。
+
 ### QuickMap 地图标记
 
 追踪目标会在地图上画一个绿点 + 名字。
