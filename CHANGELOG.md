@@ -7,6 +7,9 @@
 - 收集品图标：`GrabIcon` 只查顶层字段，而图标实际在 `states[].Icon` /
   `singleIcons[]` 里，导致 Dresses / Quill / Slab Key / Silk Grub 等 8 个没图标。
   改为优先调游戏自带的 `GetCollectionIcon` / `GetPopupIcon`，再退回状态列表。
+- 图标方法调用参数类型不对：`GetIcon(ReadSource)` 和
+  `GetInventorySprite(IconVariants)` 都收枚举，原来传 false / null 装不进值类型
+  参数，异常被 catch 吞掉，这两条一直是空转。改为按参数类型造默认值。
 - `build_pins.py` 把 `pins.json` 当输入时会继承误写入的条目，现在只接受
   能从数据源重新推导出来的记录。
 - 面板高度固定 707px（列表区约 598px），加了滚动提示行后 6 条会溢出到框外。

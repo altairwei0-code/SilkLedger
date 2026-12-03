@@ -697,21 +697,24 @@ public sealed class GameSnapshot
         const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 
         // 1) 游戏自带的取图标方法
-        foreach (var (method, arg) in new (string, object?)[]
-                 {
-                     ("GetCollectionIcon", null),
-                     ("GetPopupIcon", null),
-                     ("GetIcon", false),
-                     ("GetInventorySprite", null),
-                 })
+        //    签名用 dnfile 解过 Assembly-CSharp，确认如下：
+        //      CollectableItem.GetCollectionIcon()       -> Sprite  无参
+        //      CollectableItem.GetPopupIcon()            -> Sprite  无参
+        //      CollectableItem.GetIcon(ReadSource)       -> Sprite  一个枚举
+        //      ToolItem.GetInventorySprite(IconVariants) -> Sprite  一个枚举
+        //    原来给单参方法传 false / null：枚举是值类型，装不进去就抛异常，
+        //    被 catch 吞掉，等于这两条一直空转。要按参数类型造默认值。
+        foreach (var method in new[] { "GetCollectionIcon", "GetPopupIcon", "GetIcon", "GetInventorySprite" })
         {
             try
             {
                 var mi = item.GetType().GetMethod(method, F);
                 if (mi == null) continue;
                 var ps = mi.GetParameters();
-                var v = mi.Invoke(item, ps.Length == 1 ? new[] { arg } : null);
-                if (v is UnityEngine.Sprite s && s != null) return s;
+                var args = new object?[ps.Length];
+                for (var i = 0; i < ps.Length; i++)
+                    args[i] = DefaultOf(ps[i].ParameterType);
+                if (mi.Invoke(item, args) is UnityEngine.Sprite s && s != null) return s;
             }
             catch { }
         }
@@ -735,7 +738,10 @@ public sealed class GameSnapshot
                 if (mi2 != null)
                 {
                     var ps = mi2.GetParameters();
-                    var v2 = mi2.Invoke(rt, ps.Length == 1 ? new object?[] { false } : null);
+                    var args = new object?[ps.Length];
+                    for (var i = 0; i < ps.Length; i++)
+                        args[i] = DefaultOf(ps[i].ParameterType);
+                    var v2 = mi2.Invoke(rt, args);
                     if (v2 is UnityEngine.Sprite s3 && s3 != null) return s3;
                 }
             }
@@ -810,6 +816,22 @@ public sealed class GameSnapshot
             return true;
         }
         catch { return true; }
+    }
+
+    /// <summary>
+    /// 给反射参数造「该类型的默认值」。
+    /// 枚举取 0 号（ReadSource / IconVariants 的 0 都是普通/默认档），
+    /// 其它值类型用 Activator，引用类型给 null。
+    /// </summary>
+    private static object? DefaultOf(Type t)
+    {
+        try
+        {
+            if (!t.IsValueType) return null;
+            if (t.IsEnum) return Enum.ToObject(t, 0);
+            return Activator.CreateInstance(t);
+        }
+        catch { return null; }
     }
 
     private static UnityEngine.Sprite? PickSprite(object obj)
