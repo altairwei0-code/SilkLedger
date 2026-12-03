@@ -18,6 +18,11 @@
   Activator，引用类型 null。
 - 收集品名字：`CollectableItemStates` 顶层 `displayName` 是空的，
   真名在 `states[].DisplayName`。`LocalisedName` 补上这条回退。
+- 区域名漏出哨兵串：`Language.Get` 查不到 key 时返回 `#!#KEY#!#`，
+  代码只判 null/空，面板上直接显示成 `#!#CORAL_CAVERNS#!#`。
+  加 `IsLocalized()` 判断，查不到就走 `ZoneNames` 兜底（珊瑚洞窟）。
+- 同名物品分不清：白愈厅有 2 个「圣咏诫律」、深渊有多个「骨卷轴」，
+  面板两行完全一样。现在同区域内重名的会在后面补场景名。
 - `build_pins.py` 把 `pins.json` 当输入时会继承误写入的条目，现在只接受
   能从数据源重新推导出来的记录。
 - 面板高度固定 707px（列表区约 598px），加了滚动提示行后 6 条会溢出到框外。

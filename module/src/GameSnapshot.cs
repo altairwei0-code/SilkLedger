@@ -64,6 +64,8 @@ public sealed class GameSnapshot
         public string Display = "";
         public string Kind = "";
         public bool Owned;
+        /// <summary>所在场景。遗物同名（4 个「骨卷轴」）时用来区分是哪一个。</summary>
+        public string Scene = "";
         /// <summary>游戏内的图标精灵，渲染时用</summary>
         public UnityEngine.Sprite? Icon;
     }
@@ -356,6 +358,7 @@ public sealed class GameSnapshot
                     Id = pin.Id,
                     Display = string.IsNullOrWhiteSpace(match?.Display) ? pin.Id : match!.Display,
                     Kind = pin.Kind,
+                    Scene = pin.Scene,
                     Owned = false,
                     Icon = match?.Icon,
                 });
@@ -621,14 +624,15 @@ public sealed class GameSnapshot
                 if (m2 != null)
                 {
                     var v = m2.Invoke(null, new object[] { key, sheet }) as string;
-                    if (!string.IsNullOrWhiteSpace(v)) return v;
+                    if (IsLocalized(v)) return v;
                 }
             }
 
             var m1 = t.GetMethod("Get",
                 BindingFlags.Public | BindingFlags.Static, null,
                 new[] { typeof(string) }, null);
-            return m1?.Invoke(null, new object[] { key }) as string;
+            var r = m1?.Invoke(null, new object[] { key }) as string;
+            return IsLocalized(r) ? r : null;
         }
         catch (Exception e)
         {
@@ -640,6 +644,14 @@ public sealed class GameSnapshot
             return null;
         }
     }
+
+    /// <summary>
+    /// 判断 Language.Get 的返回值是不是真的本地化文本。
+    /// 查不到 key 时游戏返回 "#!#KEY#!#" 这种哨兵串，只判 null/空会让它直接显示出来
+    /// （面板上出现过 "#!#CORAL_CAVERNS#!#"）。
+    /// </summary>
+    private static bool IsLocalized(string? s) =>
+        !string.IsNullOrWhiteSpace(s) && !s!.StartsWith("#!#", StringComparison.Ordinal);
 
     private bool _langErrorLogged;
 
@@ -1004,7 +1016,12 @@ public sealed class GameSnapshot
             w.Prop("total", z.Total).Prop("owned", z.Owned);
             w.Prop("isCurrent", z.IsCurrent);
             w.Key("missing").BeginArray();
-            foreach (var m in z.Missing) w.Str(m.Display);
+            foreach (var m in z.Missing)
+            {
+                w.BeginObject();
+                w.Prop("name", m.Display).Prop("id", m.Id).Prop("scene", m.Scene);
+                w.EndObject();
+            }
             w.EndArray();
             w.EndObject();
         }

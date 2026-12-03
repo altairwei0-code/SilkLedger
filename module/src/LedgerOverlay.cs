@@ -363,10 +363,21 @@ public sealed class LedgerOverlay
                 var from = Mathf.Clamp(_scroll, 0, Mathf.Max(0, z.Missing.Count - 1));
                 var shown = z.Missing.Skip(from).Take(MissingRows).ToList();
 
+                // 同一区域里若有同名物品（遗物常见：白愈厅有 2 个「圣咏诫律」），
+                // 在后面补场景名区分，否则两行长得一模一样，不知道去哪找哪个。
+                var dupNames = shown.GroupBy(m => m.Display)
+                                    .Where(g => g.Count() > 1)
+                                    .Select(g => g.Key)
+                                    .ToHashSet();
+
                 foreach (var m in shown)
                 {
+                    var label = m.Display;
+                    if (dupNames.Contains(label) && !string.IsNullOrEmpty(m.Scene))
+                        label += $"  <color=#8a8578>({m.Scene})</color>";
+
                     AddIcon(_listArea, row, m.Icon, 2f);
-                    AddRow(_listArea, row++, "        " + m.Display, 19, TextColor);
+                    AddRow(_listArea, row++, "        " + label, 19, TextColor);
                 }
 
                 // 显示「第几条 / 共几条」，有滚动时提示用方向键

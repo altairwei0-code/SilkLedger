@@ -37,7 +37,9 @@ class P
         w.BeginObject();
         w.Prop("zone","DOCKS").Prop("name","深坞").Prop("total",2).Prop("owned",1).Prop("isCurrent",true);
         w.Key("missing").BeginArray();
-        w.Str("White Ring");
+        w.BeginObject();
+        w.Prop("name", "White Ring").Prop("id", "White Ring").Prop("scene", "Weave_03");
+        w.EndObject();
         w.EndArray();
         w.EndObject();
         w.EndArray();
@@ -58,7 +60,8 @@ class P
             Console.WriteLine("PASS 解析成功");
             Console.WriteLine($"  zoneName={root.GetProperty("zoneName")}");
             Console.WriteLine($"  abilities[0].label={root.GetProperty("abilities")[0].GetProperty("label")}");
-            Console.WriteLine($"  zones[0].missing[0]={root.GetProperty("zones")[0].GetProperty("missing")[0]}");
+            Console.WriteLine($"  zones[0].missing[0].name=" +
+                $"{root.GetProperty("zones")[0].GetProperty("missing")[0].GetProperty("name")}");
             Console.WriteLine($"  tools.items[0].name={root.GetProperty("tools").GetProperty("items")[0].GetProperty("name")}");
             return 0;
         }
