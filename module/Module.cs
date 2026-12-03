@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using BepInEx.Configuration;
 using SilkLedger.Contract;
 using UnityEngine;
@@ -14,7 +16,7 @@ namespace SilkLedger.Module;
 /// </summary>
 public sealed class SilkLedgerModule : IModule
 {
-    public string Version => "0.2.0-hotreload";
+    public string Version => "0.2.1-hotreload";
 
     private IModuleHost _host = null!;
     private ConfigFile _config = null!;
@@ -33,9 +35,20 @@ public sealed class SilkLedgerModule : IModule
     private string _lastScene = "";
     private float _nextAuto;
     private bool _updateErrorLogged;
+    private float _nextLearnCheck;
+    /// <summary>上一次看到的能力状态，用来发现「刚刚拿到」的那一刻。</summary>
+    private Dictionary<string, bool> _lastAbilities = new();
 
     private string DumpPath =>
         Path.Combine(_host.ConfigDirectory, "SilkLedger", "snapshot.json");
+
+    /// <summary>
+    /// 运行时学到的「某能力在哪个场景首次变 true」。
+    /// 祠坛那三个能力（丝矛 / 丝球 / 丝刃冲刺）共用一套 9 分支模板，
+    /// 静态数据读不出具体是哪一处，只能靠这里补。
+    /// </summary>
+    private string LearnedPath =>
+        Path.Combine(_host.ConfigDirectory, "SilkLedger", "learned_abilities.json");
 
     public void Start(IModuleHost host)
     {
@@ -83,11 +96,18 @@ public sealed class SilkLedgerModule : IModule
                 _overlay.Toggle();
             }
 
+            // 能力可能在原地拿到（不过场景），所以每帧都对比一次。
+            // 一次 SetPlayerDataBool 很快，靠换场景事件抓会漏。
+            if (_snapshot.IsSaveLoaded) LearnAbilities(SceneOf());
+
             if (_overlay.IsShown)
             {
                 // 方向键切区域（界面调试统一用方向键）
                 if (Input.GetKeyDown(KeyCode.LeftArrow)) _overlay.CycleZone(-1);
                 if (Input.GetKeyDown(KeyCode.RightArrow)) _overlay.CycleZone(1);
+                // 上下滚动缺失列表
+                if (Input.GetKeyDown(KeyCode.UpArrow)) _overlay.ScrollMissing(-1);
+                if (Input.GetKeyDown(KeyCode.DownArrow)) _overlay.ScrollMissing(1);
             }
 
             if (Input.GetKeyDown(KeyCode.F10)) _diag?.Run();
@@ -109,6 +129,101 @@ public sealed class SilkLedgerModule : IModule
                 _host.Error($"[module] Update 出错（已抑制重复）: {e}");
             }
         }
+    }
+
+    /// <summary>
+    /// 对比能力状态，新变 true 的记下当前场景/区域。
+    /// 只追加不覆盖，已经学到的不会被后来的场景改掉。
+    /// </summary>
+    private void LearnAbilities(string scene)
+    {
+        try
+        {
+            // 每帧调用，没有新解锁就别碰磁盘
+            var now = Time.unscaledTime;
+            if (now < _nextLearnCheck) return;
+            _nextLearnCheck = now + 0.25f;
+
+            var r = _snapshot.Build();
+            if (r == null) return;
+
+            var learned = LoadLearned();
+            var changed = false;
+
+            foreach (var a in r.Abilities)
+            {
+                var wasOwned = _lastAbilities.TryGetValue(a.Field, out var prev) && prev;
+                _lastAbilities[a.Field] = a.Owned;
+
+                // 从「没有」变成「有」的那一帧
+                if (!a.Owned || wasOwned) continue;
+                if (learned.Any(x => x.Field == a.Field)) continue;
+
+                learned.Add(new LearnedAbility
+                {
+                    Field = a.Field,
+                    Label = a.Label,
+                    Scene = scene,
+                    Zone = r.Zone,
+                    ZoneName = r.ZoneName,
+                });
+                changed = true;
+                _host.Log($"[learn] {a.Label} 首次出现在 {scene} ({r.ZoneName})");
+            }
+
+            if (!changed) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(LearnedPath)!);
+            File.WriteAllText(LearnedPath, ToJson(learned));
+        }
+        catch (Exception e)
+        {
+            _host.Warn($"[learn] 记录能力来源失败: {e.Message}");
+        }
+    }
+
+    private sealed class LearnedAbility
+    {
+        public string Field = "";
+        public string Label = "";
+        public string Scene = "";
+        public string Zone = "";
+        public string ZoneName = "";
+    }
+
+    /// <summary>写成对象数组，读的时候直接复用 MiniJson 的数组解析。</summary>
+    private static string ToJson(List<LearnedAbility> rows)
+    {
+        var w = new JsonWriter();
+        w.BeginArray();
+        foreach (var a in rows)
+        {
+            w.BeginObject();
+            w.Prop("field", a.Field).Prop("label", a.Label)
+             .Prop("scene", a.Scene).Prop("zone", a.Zone).Prop("zoneName", a.ZoneName);
+            w.EndObject();
+        }
+        w.EndArray();
+        return w.ToString();
+    }
+
+    private List<LearnedAbility> LoadLearned()
+    {
+        try
+        {
+            if (!File.Exists(LearnedPath)) return new();
+            return MiniJson.ParseArrayOfObjects(File.ReadAllText(LearnedPath))
+                .Select(o => new LearnedAbility
+                {
+                    Field = MiniJson.Str(o, "field"),
+                    Label = MiniJson.Str(o, "label"),
+                    Scene = MiniJson.Str(o, "scene"),
+                    Zone = MiniJson.Str(o, "zone"),
+                    ZoneName = MiniJson.Str(o, "zoneName"),
+                })
+                .Where(a => !string.IsNullOrEmpty(a.Field))
+                .ToList();
+        }
+        catch { return new(); }
     }
 
     private void TryUpdateOverlay()

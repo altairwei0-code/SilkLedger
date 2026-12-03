@@ -52,6 +52,17 @@
 这 4 个仍然会出现在「工具 6/65」的总数里，只是不计入任何区域的缺失列表。
 面板底部会显示「另有 N 件无位置，未计入区域」。
 
+**这三个织巢尖塔能力为什么确定不了地点**：7 处祠坛（Bone_East_05 /
+Shellwood_10 / Crawl_05 / Greymoor_22 / Slab_10b / Mosstown_02 / Abyss_08）
+共用同一套 9 分支 FSM 模板（`WeaverSpireAbility` 枚举：
+Silkspear / Sprint / SilkSphere / Walljump / SilkDash / HarpoonDash /
+Needolin / SuperJump / RuneBomb），字节层面能确认每个场景都带这三个字段，
+但「这一处给哪个」写在场景私有变量里，UnityPy 读不出内联 FSM 动作。
+
+**解决办法**：模块运行时会记 `learned_abilities.json`——每 0.25 秒比对一次
+`hasXxx`，首次变 true 就记下当时的场景和区域。拿到这个文件后重跑
+`build_pins.py --learned <path>` 就能补进 `pins.json`。
+
 ## 重新生成
 
 ```bash
@@ -68,11 +79,16 @@ GAME="/mnt/d/GAME/steamapps/common/Hollow Knight Silksong"
 
 # 3. 合并成 pins.json
 python3 tools/build_pins.py --cmap /tmp/ssmod/cmap/CompletionistMap \
-        --snapshot "$GAME/BepInEx/config/SilkLedger/snapshot.json"
+        --snapshot "$GAME/BepInEx/config/SilkLedger/snapshot.json" \
+        --learned  "$GAME/BepInEx/config/SilkLedger/learned_abilities.json"
 ```
 
 `--cmap` 指向 Completionist Map 的解包目录（见 HANDOFF.md 下载方法）。
 `--snapshot` 用来对齐运行时真实的工具 ID 列表；没有就退而用 `/tmp/toolitems.json`。
+`--learned` 可选，是插件在游戏里观察到的能力解锁点（见上一节）。
+
+**`pins.json` 是生成产物，别手改。** 重建时会丢掉「无法从当前数据源推导出来」的
+条目，这样一次误写入不会被永久继承。
 
 ## 上游数据源（Completionist Map）
 

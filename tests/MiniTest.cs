@@ -24,6 +24,13 @@ class MiniTest
         foreach (var r in route.Take(3))
             Console.WriteLine($"  step={MiniJson.Num(r,"step")} name={MiniJson.Str(r,"name")} field={MiniJson.Str(r,"field")}");
 
+        // pins_unlocated.json 现在带原因
+        var unlocated = MiniJson.ParseArrayOfObjects(
+            File.ReadAllText("../data/pins_unlocated.json"));
+        Console.WriteLine($"pins_unlocated.json: {unlocated.Count} 条");
+        foreach (var u in unlocated)
+            Console.WriteLine($"  {MiniJson.Str(u, "id")}: {MiniJson.Str(u, "reason").Substring(0, 20)}…");
+
         // scene_zones.json 是对象不是数组，用 System.Text.Json 校验
         using (var doc = System.Text.Json.JsonDocument.Parse(
                    File.ReadAllText("../data/scene_zones.json")))
@@ -43,6 +50,13 @@ class MiniTest
         }
 
         // 边界：空数组 / 转义 / 负数 / 科学计数法
+        // learned_abilities.json 是运行时写的，格式必须能被自己读回
+        var learned = MiniJson.ParseArrayOfObjects(
+            "[{\"field\":\"hasThreadSphere\",\"label\":\"丝球\",\"scene\":\"Slab_10b\"," +
+            "\"zone\":\"THE_SLAB\",\"zoneName\":\"寂石监狱\"}]");
+        Console.WriteLine($"learned 回读: {learned.Count} 条，" +
+                          $"{MiniJson.Str(learned[0], "label")} @ {MiniJson.Str(learned[0], "scene")}");
+
         var t1 = MiniJson.ParseArrayOfObjects("[]");
         Console.WriteLine($"空数组: {t1.Count} (应为 0)");
 
@@ -59,6 +73,8 @@ class MiniTest
         Console.WriteLine($"pins 分类: Tool={toolCnt} Relic={relicCnt}");
 
         bool ok = pins.Count == 80 && route.Count == 14 && toolCnt == 61 && relicCnt == 19
+                  && learned.Count == 1
+                  && MiniJson.Str(learned[0], "label") == "丝球"
                   && t1.Count == 0 && Math.Abs(MiniJson.Num(t2[0],"b") + 3.5f) < 1e-6
                   && Math.Abs(MiniJson.Num(t3[0],"n") - 1000f) < 1e-3;
 

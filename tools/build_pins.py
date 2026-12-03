@@ -43,6 +43,18 @@ SCENE_PREFERENCE = {
     "Compass": "Bonetown",           # 制图师在骨镇就有常驻摊位
 }
 
+# 确实没有独立地点的物品：写清楚为什么，别让人以为是漏抓了
+NO_LOCATION_REASON = {
+    "Silk Spear": "织巢尖塔祠坛授予（mosstown_02 的「Set Silkspear」动作，"
+                  "其中 one of 9 分支）；属于祠坛流程，没有独立拾取点",
+    "Thread Sphere": "织巢尖塔祠坛授予（「Set Silk Sphere」分支）；"
+                     "7 处祠坛共用同一套 9 分支模板，具体是哪一处无法从数据确定，"
+                     "需要真机看 hasThreadSphere 首次变 true 的场景",
+    "Silk Charge": "织巢尖塔祠坛授予（「Set Silk Dash」分支）；同上，无法从数据确定地点",
+    "Mosscreep Tool 1": "被 Mosscreep Tool 2 替换（toolitems 的 getReplaces 指向它），"
+                        "只在拿到 Tool 2 之前短暂存在，没有独立拾取点",
+}
+
 
 def norm(s):
     return "".join(c.lower() for c in (s or "") if c.isalnum())
@@ -66,6 +78,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cmap", required=True, help="Completionist Map 解包目录")
     ap.add_argument("--snapshot", help="snapshot.json，用来对齐运行时 65 个工具 ID")
+    ap.add_argument("--learned", help="运行时学到的能力来源 learned_abilities.json")
     ap.add_argument("--repo", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     args = ap.parse_args()
 
@@ -131,6 +144,17 @@ def main():
         add(item, "Tool", e["Hierarchy"]["CleanScenePath"],
             local_pos(e["Hierarchy"]), "ability", e["gameObjectName"])
 
+    # 运行时学到的能力来源。祠坛那三个（丝矛 / 丝球 / 丝刃冲刺）静态数据读不出来，
+    # 只能由插件在游戏里观察到 hasXxx 首次变 true 时记下来。
+    learned_path = args.learned or os.path.join(os.path.dirname(repo), "learned_abilities.json")
+    if os.path.exists(learned_path):
+        for row in load(learned_path):
+            item = ability_fields.get(row.get("field"))
+            if not item or not row.get("scene"):
+                continue
+            add(item, "Tool", row["scene"], (0.0, 0.0), "ability",
+                f"运行时观测 @ {row.get('zoneName', '')}")
+
     # 任务奖励：只有任务名和物品名对得上时才认
     quest_items = {}
     qr_path = os.path.join(repo, "data", "quest_rewards.json")
@@ -146,10 +170,21 @@ def main():
             local_pos(e["Hierarchy"]), "quest", e["QuestObjectId"])
 
     # ---- 已有的 pins 保留（带真实坐标的地图针），但要按 (id, zone) 去重 ----
+    # 注意：pins.json 是生成产物。当它作为输入时，只接受「能从数据源重新推导出来的」
+    # 条目——否则一次误写入会被永久继承下去。（踩过：
+    # 用 --learned 跑测试时把假数据写进了 pins.json，之后每次重建都还在。）
     existing = load(os.path.join(repo, "data", "pins.json"))
+    derivable = set()
+    for item, opts in cand.items():
+        for c in opts:
+            derivable.add((norm(item), c["scene"].lower()))
     pinned = {}
     rezoned = []
+    dropped = []
     for p in existing:
+        if (norm(p["id"]), p["scene"].lower()) not in derivable:
+            dropped.append((p["id"], p["scene"]))
+            continue
         # 区域一律以场景表为准：模块里「当前区域」用的是游戏自己的
         # GetMapZoneFromSceneName，两边不一致的话进度会对不上。
         true_zone = scene_zones.get(p["scene"].lower())
@@ -191,13 +226,23 @@ def main():
         json.dump(rows, f, ensure_ascii=False, indent=1)
         f.write("\n")
 
+    # 缺位置的物品也带上原因，别让人以为是漏抓
+    unlocated_rows = [
+        {"id": name, "kind": "Tool",
+         "reason": NO_LOCATION_REASON.get(name, "未在任何数据源里找到位置")}
+        for name in sorted(unlocated)
+    ]
     with open(os.path.join(repo, "data", "pins_unlocated.json"), "w", encoding="utf-8") as f:
-        json.dump(sorted(unlocated), f, ensure_ascii=False, indent=1)
+        json.dump(unlocated_rows, f, ensure_ascii=False, indent=1)
         f.write("\n")
 
     covered = sum(1 for t in tool_names if any(norm(p["id"]) == norm(t) for p in rows))
     print(f"工具覆盖 {covered}/{len(tool_names)}，缺 {len(unlocated)}")
     print(f"pins 共 {len(rows)} 条（原 {len(existing)} 条，新增 {len(added)}）")
+    if dropped:
+        print(f"丢弃 {len(dropped)} 条无法从数据源推导的旧条目：")
+        for d in dropped:
+            print(f"  - {d[0]} @ {d[1]}")
     if rezoned:
         print(f"按场景表修正区域 {len(rezoned)} 条：")
         for r in rezoned:

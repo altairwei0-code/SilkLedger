@@ -1,6 +1,22 @@
 [
- "Mosscreep Tool 1",
- "Silk Charge",
- "Silk Spear",
- "Thread Sphere"
+ {
+  "id": "Mosscreep Tool 1",
+  "kind": "Tool",
+  "reason": "被 Mosscreep Tool 2 替换（toolitems 的 getReplaces 指向它），只在拿到 Tool 2 之前短暂存在，没有独立拾取点"
+ },
+ {
+  "id": "Silk Charge",
+  "kind": "Tool",
+  "reason": "织巢尖塔祠坛授予（「Set Silk Dash」分支）；同上，无法从数据确定地点"
+ },
+ {
+  "id": "Silk Spear",
+  "kind": "Tool",
+  "reason": "织巢尖塔祠坛授予（mosstown_02 的「Set Silkspear」动作，其中 one of 9 分支）；属于祠坛流程，没有独立拾取点"
+ },
+ {
+  "id": "Thread Sphere",
+  "kind": "Tool",
+  "reason": "织巢尖塔祠坛授予（「Set Silk Sphere」分支）；7 处祠坛共用同一套 9 分支模板，具体是哪一处无法从数据确定，需要真机看 hasThreadSphere 首次变 true 的场景"
+ }
 ]

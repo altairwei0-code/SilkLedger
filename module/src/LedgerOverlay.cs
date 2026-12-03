@@ -30,9 +30,13 @@ public sealed class LedgerOverlay
 
     private bool _visible;
     private int _zoneIndex;
+    /// <summary>缺失列表的滚动起点（上下方向键控制）。</summary>
+    private int _scroll;
 
     private const float RowHeight = 38f;
     private const float IconSize = 34f;
+    /// <summary>缺失列表一次显示几条。面板高度按这个数量排的。</summary>
+    private const int MissingRows = 6;
 
     private static readonly Color BgColor = new(0.03f, 0.04f, 0.05f, 0.50f);
     private static readonly Color TextColor = new(0.93f, 0.91f, 0.85f, 1f);
@@ -289,10 +293,33 @@ public sealed class LedgerOverlay
         {
             if (_report == null || _report.Zones.Count == 0) return;
             _zoneIndex = (_zoneIndex + delta + _report.Zones.Count) % _report.Zones.Count;
+            _scroll = 0;   // 换区域重新从头看
             Refresh();
         }
         catch (Exception e) { _log.LogError($"[ui] CycleZone 失败: {e}"); }
     }
+
+    /// <summary>上下滚动缺失列表。别让列表滚过头，最后一条要能停在窗口底部。</summary>
+    public void ScrollMissing(int delta)
+    {
+        try
+        {
+            if (_report == null || _report.Zones.Count == 0) return;
+
+            var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
+            var max = Mathf.Max(0, z.Missing.Count - MissingRows);
+            var next = Mathf.Clamp(_scroll + delta, 0, max);
+            if (next == _scroll) return;
+
+            _scroll = next;
+            Refresh();
+        }
+        catch (Exception e) { _log.LogError($"[ui] ScrollMissing 失败: {e}"); }
+    }
+
+    /// <summary>当前位置/总量，写进标题右边，比如「3/20」。</summary>
+    private string ZoneCounter(GameSnapshot.Report r) =>
+        r.Zones.Count == 0 ? "" : $"{Mathf.Clamp(_zoneIndex, 0, r.Zones.Count - 1) + 1}/{r.Zones.Count}";
 
     public void Refresh()
     {
@@ -306,7 +333,14 @@ public sealed class LedgerOverlay
             ClearArea(_listArea);
             ClearArea(_footerArea);
 
+            // 标题：区域名 + 右侧「3/20」
             AddRow(_headerArea, 0, r.ZoneName, 26, AccentColor);
+            var counter = ZoneCounter(r);
+            if (counter.Length > 0)
+            {
+                var c = AddRow(_headerArea, 0, counter, 16, DimColor);
+                c.alignment = TextAnchor.MiddleRight;
+            }
 
             var row = 0;
 
@@ -321,14 +355,24 @@ public sealed class LedgerOverlay
 
                 AddRow(_listArea, row++, $"{z.Name}  {z.Owned}/{z.Total}{tail}", 19, TextColor);
 
-                foreach (var m in z.Missing.Take(6))
+                // 滚动窗口：_scroll 由上下方向键推动
+                var from = Mathf.Clamp(_scroll, 0, Mathf.Max(0, z.Missing.Count - 1));
+                var shown = z.Missing.Skip(from).Take(MissingRows).ToList();
+
+                foreach (var m in shown)
                 {
                     AddIcon(_listArea, row, m.Icon, 2f);
                     AddRow(_listArea, row++, "        " + m.Display, 19, TextColor);
                 }
 
-                if (z.Missing.Count > 8)
-                    AddRow(_listArea, row++, $"        …还有 {z.Missing.Count - 6} 项", 16, DimColor);
+                // 显示「第几条 / 共几条」，有滚动时提示用方向键
+                if (z.Missing.Count > MissingRows)
+                {
+                    var end = Mathf.Min(from + MissingRows, z.Missing.Count);
+                    AddRow(_listArea, row++,
+                           $"        {from + 1}–{end} / 共 {z.Missing.Count}   （↑↓ 滚动）",
+                           15, DimColor);
+                }
 
                 if (r.UnmappedItems > 0)
                     AddRow(_listArea, row++, $"  另有 {r.UnmappedItems} 件无位置，未计入区域", 15, DimColor);
@@ -375,7 +419,7 @@ public sealed class LedgerOverlay
                 }
             }
 
-            AddRow(_footerArea, 0, "F8 关闭    ← → 切换区域", 15, DimColor);
+            AddRow(_footerArea, 0, "F8 关闭    ← → 换区域    ↑ ↓ 滚动列表", 15, DimColor);
         }
         catch (Exception e)
         {

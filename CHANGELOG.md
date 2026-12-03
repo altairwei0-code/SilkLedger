@@ -1,5 +1,23 @@
 # 更新日志
 
+## 0.2.1
+
+### 修复
+
+- 收集品图标：`GrabIcon` 只查顶层字段，而图标实际在 `states[].Icon` /
+  `singleIcons[]` 里，导致 Dresses / Quill / Slab Key / Silk Grub 等 8 个没图标。
+  改为优先调游戏自带的 `GetCollectionIcon` / `GetPopupIcon`，再退回状态列表。
+- `build_pins.py` 把 `pins.json` 当输入时会继承误写入的条目，现在只接受
+  能从数据源重新推导出来的记录。
+
+### 新增
+
+- 面板 `↑ ↓` 滚动缺失列表，标题右侧显示「3/20」区域位置
+- 运行时能力来源记录：`hasXxx` 首次变 true 时把场景写进
+  `learned_abilities.json`，供 `build_pins.py --learned` 回填
+  （织巢尖塔那三个能力静态数据读不出地点）
+- `pins_unlocated.json` 每条带 `reason`，写清为什么没有位置
+
 ## 0.2.0
 
 ### 数据

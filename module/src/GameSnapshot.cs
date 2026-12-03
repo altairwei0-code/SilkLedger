@@ -697,6 +697,8 @@ public sealed class GameSnapshot
         // 1) 游戏自带的取图标方法
         foreach (var (method, arg) in new (string, object?)[]
                  {
+                     ("GetCollectionIcon", null),
+                     ("GetPopupIcon", null),
                      ("GetIcon", false),
                      ("GetInventorySprite", null),
                  })
@@ -738,7 +740,74 @@ public sealed class GameSnapshot
             catch { }
         }
 
+        // 4) 收集品：图标在 states[].Icon 里（CollectableItemStates 顶层没有图标字段）。
+        //    Dresses / Quill / Slab Key / Silk Grub 这类全靠这里，之前全丢。
+        var fromStates = PickStateIcon(item);
+        if (fromStates != null) return fromStates;
+
         return null;
+    }
+
+    /// <summary>
+    /// 从 states[] / singleIcons[] 里挑一个图标。
+    /// states 是多形态（Quill 有 7 种、Slab Key 有 7 种），优先挑 Test 为空的那个
+    /// —— 那就是「默认形态」，不会因为玩家还没满足条件而显示错图。
+    /// </summary>
+    private static UnityEngine.Sprite? PickStateIcon(object item)
+    {
+        // 4a) states[]
+        try
+        {
+            if (Member(item, "states") is System.Collections.IEnumerable states)
+            {
+                UnityEngine.Sprite? fallback = null;
+                foreach (var st in states)
+                {
+                    if (st == null) continue;
+                    var sp = Member(st, "Icon") as UnityEngine.Sprite;
+                    if (sp == null) continue;
+                    fallback ??= sp;
+                    if (TestIsEmpty(Member(st, "Test"))) return sp;
+                }
+                if (fallback != null) return fallback;
+            }
+        }
+        catch { }
+
+        // 4b) singleIcons[]（Cog Heart Pieces 这种没有 states，只有一个图标池）
+        try
+        {
+            if (Member(item, "singleIcons") is System.Collections.IEnumerable icons)
+                foreach (var it in icons)
+                    if (it is UnityEngine.Sprite sp && sp != null) return sp;
+        }
+        catch { }
+
+        try
+        {
+            if (Member(item, "singleIcon") is UnityEngine.Sprite solo && solo != null) return solo;
+        }
+        catch { }
+
+        return null;
+    }
+
+    /// <summary>PlayerDataTest 是不是「无条件」。TestGroups 为空或所有组都没有 Test 就算空。</summary>
+    private static bool TestIsEmpty(object? test)
+    {
+        if (test == null) return true;
+        try
+        {
+            if (Member(test, "TestGroups") is not System.Collections.IEnumerable groups) return true;
+            foreach (var g in groups)
+            {
+                if (g == null) continue;
+                if (Member(g, "Tests") is System.Collections.IEnumerable tests)
+                    foreach (var _ in tests) return false;
+            }
+            return true;
+        }
+        catch { return true; }
     }
 
     private static UnityEngine.Sprite? PickSprite(object obj)

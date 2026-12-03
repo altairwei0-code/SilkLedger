@@ -1,6 +1,6 @@
 # HANDOFF — SilkLedger 交接文档
 
-最后更新：2026-12-03 00:40
+最后更新：2026-12-03 12:10
 
 ## 一句话状态
 
@@ -164,33 +164,42 @@ PlayerData.Relics.RuntimeData       同上
 
 ## 下一步（按价值排序）
 
-### ① 剩下的 4 个工具位置 ← 卡在这里
+### ① 剩下的 4 个工具位置
 
 | 物品 | 情况 |
 |---|---|
-| `Silk Spear` | 开局教程自动学会，`hasNeedleThrow`，没有拾取点 |
-| `Silk Charge` | `hasSilkCharge`，playmakers 里没有点亮它的动作 |
-| `Thread Sphere` | `hasThreadSphere`，同上 |
-| `Mosscreep Tool 1` | 被 `Mosscreep Tool 2` 替换，没有独立拾取点 |
+| `Silk Spear` | mosstown_02 的「Set Silkspear」动作授予（织巢尖塔祠坛） |
+| `Thread Sphere` | 祠坛「Set Silk Sphere」分支，具体哪一处数据里读不出 |
+| `Silk Charge` | 祠坛「Set Silk Dash」分支，同上 |
+| `Mosscreep Tool 1` | 被 `Mosscreep Tool 2` 替换，无独立拾取点 |
 
-这几个很可能**本来就没有单独的地点**，是流程自动给的。
-要验证得真机跑一遍看 `hasXxx` 在哪个场景变成 true，或者干脆接受现状。
+**已经确认的**：这三个都是 `Shrine Weaver Ability` 授予的，7 处祠坛共用一套
+9 分支模板（`WeaverSpireAbility` 枚举），字节层面每个场景都带这三个字段。
+但「哪一处给哪个」在场景私有变量里，UnityPy 读不出内联 FSM 动作。
 
-**注意**：`playmakers.json` 只覆盖了一部分场景动作，不是全集；
-游戏真正的解锁点在 FSM 里，数据文件抽不到。
+**已加运行时学习**：模块每 0.25 秒比对 `hasXxx`，首次变 true 就写
+`BepInEx/config/SilkLedger/learned_abilities.json`。
+主人正常玩下去，拿到这三个能力后把这个文件给我，重跑
+`build_pins.py --learned <path>` 就补全了。
 
-### ② 补齐 8 个缺图标的收集品
+### ② 缺图标的收集品 ← 已修
 
-`Dresses`、`Tool Pouch&Kit Inv`、`Quill`、`Cog Heart Pieces`、
-`Blue Goop Jar`、`Slab Key`、`Growstone`、`Silk Grub`
+原因是图标不在顶层字段：`CollectableItemStates` 只有 `states[]`，
+`CollectableItemStack` 才有 `singleIcons[]`，图标都藏在里面。
+`GrabIcon` 以前只查顶层 `icon/inventorySprite`，所以全丢。
 
-这些可能在别处有图标，或本来就没有。
+已修：`GrabIcon` 改为优先调游戏自带的 `GetCollectionIcon` / `GetPopupIcon`，
+再退回 `states[].Icon`（挑 Test 为空的默认形态）和 `singleIcons[]`。
 
-### ③ 面板交互
+### ③ 面板交互 ← 已做
 
-- 上下方向键滚动
-- 显示「3/20」区域位置
-- 主线和收集品分栏
+- `↑ ↓` 滚动缺失列表（`LedgerOverlay.ScrollMissing`），滚到边界不越位
+- 标题右侧显示「3/20」（当前第几个区域 / 共几个）
+- 列表超过 6 条时显示「7–12 / 共 20   （↑↓ 滚动）」
+- 底栏提示更新为「F8 关闭    ← → 换区域    ↑ ↓ 滚动列表」
+
+主线和收集品分栏**没做**：面板高度固定（0.625–0.972 × 0.20–0.855，主人确认过），
+再分栏会挤掉内容。要做得先改尺寸，等主人发话。
 
 ### ④ 区域名翻译
 
