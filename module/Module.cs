@@ -26,6 +26,7 @@ public sealed class SilkLedgerModule : IModule
     private Route? _route;
     private LedgerOverlay _overlay = null!;
     private MapStateProbe? _mapProbe;
+    private TrackBar? _trackBar;
     private DiagLocalization? _diag;
 
     private ConfigEntry<KeyCode> _dumpKey = null!;
@@ -71,6 +72,7 @@ public sealed class SilkLedgerModule : IModule
         _snapshot = new GameSnapshot(MakeLogSource(host), _pins, _route);
         _overlay = new LedgerOverlay(MakeLogSource(host));
         _mapProbe = new MapStateProbe(MakeLogSource(host));
+        _trackBar = new TrackBar(MakeLogSource(host));
         _diag = new DiagLocalization(MakeLogSource(host));
         _overlay.SetRoute(_route);
 
@@ -89,6 +91,7 @@ public sealed class SilkLedgerModule : IModule
     public void Stop()
     {
         try { _overlay?.Dispose(); } catch { }
+        try { _trackBar?.Dispose(); } catch { }
         _host.Log("[module] 已停止");
     }
 
@@ -115,12 +118,15 @@ public sealed class SilkLedgerModule : IModule
             if (_overlay.IsShown)
             {
                 // 全部用方向键 + Enter，不占用 WASD/JKL 这些玩家常用键。
-                if (Input.GetKeyDown(KeyCode.LeftArrow)) _overlay.CycleZone(-1);
-                if (Input.GetKeyDown(KeyCode.RightArrow)) _overlay.CycleZone(1);
-                if (Input.GetKeyDown(KeyCode.UpArrow)) _overlay.MoveCursor(-1);
-                if (Input.GetKeyDown(KeyCode.DownArrow)) _overlay.MoveCursor(1);
+                if (Input.GetKeyDown(KeyCode.LeftArrow)) { _overlay.CycleZone(-1); _host.Log("[key] ←"); }
+                if (Input.GetKeyDown(KeyCode.RightArrow)) { _overlay.CycleZone(1); _host.Log("[key] →"); }
+                if (Input.GetKeyDown(KeyCode.UpArrow)) { _overlay.MoveCursor(-1); _host.Log("[key] ↑"); }
+                if (Input.GetKeyDown(KeyCode.DownArrow)) { _overlay.MoveCursor(1); _host.Log("[key] ↓"); }
                 if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+                {
                     _overlay.ConfirmTrack();
+                    _host.Log($"[key] Enter -> tracked={_overlay.TrackedItemId ?? "(none)"}");
+                }
             }
 
             if (Input.GetKeyDown(KeyCode.F10)) _diag?.Run();
@@ -181,14 +187,14 @@ public sealed class SilkLedgerModule : IModule
 
             if (!mapOpen || string.IsNullOrEmpty(id) || _pins == null)
             {
-                _overlay.SetTracking("", false);
+                _trackBar?.Hide();
                 return;
             }
 
             var pin = _pins.Get(id!);
             if (pin == null)
             {
-                _overlay.SetTracking("", false);
+                _trackBar?.Hide();
                 return;
             }
 
@@ -197,8 +203,10 @@ public sealed class SilkLedgerModule : IModule
             var result = Tracker.Compute(pin, player, scene);
 
             var zoneName = ZoneNames.Of(pin.Zone);
-            var text = "追踪：" + Tracker.Describe(result, zoneName);
-            _overlay.SetTracking(text, true);
+            // 浮条内容：目标名 + 方位距离
+            var text = $"<color=#8fe0c8>追踪</color>  {pin.Id}  ·  " +
+                       Tracker.Describe(result, zoneName);
+            _trackBar?.SetContent(text);
         }
         catch (Exception e)
         {

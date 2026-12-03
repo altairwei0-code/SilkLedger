@@ -40,9 +40,6 @@ public sealed class LedgerOverlay
     /// <summary>视图窗口顶部对应的条目下标。由光标推动，不单独控制。</summary>
     private int _viewTop;
     /// <summary>追踪信息，由外部（Module）在有地图时算好塞进来。</summary>
-    private string _trackText = "";
-    /// <summary>是否显示追踪行。只有地图打开时才允许显示。</summary>
-    private bool _showTracking;
 
     private const float RowHeight = 38f;
     private const float IconSize = 34f;
@@ -78,20 +75,7 @@ public sealed class LedgerOverlay
 
     public void SetReport(GameSnapshot.Report r) => _report = r;
 
-    /// <summary>
-    /// 设置追踪行的内容与可见性。
-    /// 只在打开地图时由 Module 调用并把 visible 置 true —— 平时必须 false，
-    /// 否则会破坏沉浸感（主人明确要求）。
-    /// </summary>
-    public void SetTracking(string text, bool visible)
-    {
-        var changed = _trackText != text || _showTracking != visible;
-        _trackText = text ?? "";
-        _showTracking = visible && !string.IsNullOrEmpty(_trackText);
-        if (changed && IsShown) Refresh();
-    }
-
-    /// <summary>当前选中的缺失条目下标；-1 表示未选。</summary>
+    /// <summary>设定主线流程表。</summary>
     public void SetRoute(Route? route)
     {
         _route = route;
@@ -510,12 +494,6 @@ public sealed class LedgerOverlay
 
                 if (r.UnmappedItems > 0)
                     AddRow(_listArea, row++, $"  另有 {r.UnmappedItems} 件无位置，未计入区域", 15, DimColor);
-
-                // 追踪行：只有开着地图时才显示（主人要求不破坏沉浸感）。
-                // 内容由 Module 通过 SetTracking 提供。
-                if (_showTracking)
-                    AddRow(_listArea, row++, "  " + _trackText, 17,
-                           new Color(0.80f, 0.92f, 0.88f));
 
                 row++; // 空行
             }

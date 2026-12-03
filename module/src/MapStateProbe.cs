@@ -27,8 +27,9 @@ public sealed class MapStateProbe
     private bool _typeLooked;
 
     // 缓存的成员句柄（反射查找很贵，别每帧走）
-    private PropertyInfo? _fadeGroupProp;
-    private FieldInfo? _currentAlphaField;
+    private FieldInfo? _fadeGroupField;
+    private PropertyInfo? _alphaTotalProp;
+    private FieldInfo? _alphaField;
 
     private bool _lastResult;
     private bool _hasLoggedOnce;
@@ -60,29 +61,50 @@ public sealed class MapStateProbe
             var comp = inst as Component;
             var active = comp?.gameObject.activeInHierarchy ?? false;
 
-            float alpha = -1f;
+            float alpha = float.NaN;
             string fgNote = "null";
             try
             {
-                _fadeGroupProp ??= _wideMapType.GetProperty("FadeGroup",
+                // 真实字段名是小写 fadeGroup，类型 TeamCherry.NestedFadeGroup.NestedFadeGroupBase
+                _fadeGroupField ??= _wideMapType.GetField("fadeGroup",
                     BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                var fg = _fadeGroupProp?.GetValue(inst);
+                var fg = _fadeGroupField?.GetValue(inst);
                 if (fg == null)
                 {
-                    fgNote = "GetProperty 返回 null";
+                    fgNote = "fadeGroup 为 null";
                 }
                 else
                 {
-                    _currentAlphaField ??= fg.GetType().GetField("currentAlpha",
+                    var fgType = fg.GetType();
+
+                    // 优先 AlphaTotal（含父级叠加），退回 alpha 字段
+                    _alphaTotalProp ??= fgType.GetProperty("AlphaTotal",
                         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                    if (_currentAlphaField == null) fgNote = "找不到 currentAlpha 字段";
-                    else if (_currentAlphaField.GetValue(fg) is float a) { alpha = a; fgNote = "ok"; }
-                    else fgNote = "currentAlpha 不是 float";
+                    if (_alphaTotalProp?.GetValue(fg) is float total)
+                    {
+                        alpha = total;
+                        fgNote = "AlphaTotal";
+                    }
+                    else
+                    {
+                        _alphaField ??= fgType.GetField("alpha",
+                            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                        if (_alphaField?.GetValue(fg) is float a)
+                        {
+                            alpha = a;
+                            fgNote = "alpha";
+                        }
+                        else fgNote = "AlphaTotal/alpha 都读不到";
+                    }
                 }
             }
             catch (Exception e) { fgNote = "异常 " + e.GetType().Name; }
 
-            var open = active || alpha > 0.3f;
+            // 两个信号（实测：开地图 active 立刻为 true，alpha 从 0 淡入到 1）
+            //   active 是主判据，实测开关地图时准确翻转
+            //   alpha 只作兜底，阈值取 0.05 —— 淡入刚起步时只有 0.03 左右，
+            //   设 0.3 会把刚打开的几帧判成「关着」
+            var open = active || (!float.IsNaN(alpha) && alpha > 0.05f);
 
             // 只在「结果变化」或首帧打日志。这样开一次地图、关一次地图，
             // 日志里就有一对完整对照，能直接看出哪个信号可靠。
@@ -90,7 +112,8 @@ public sealed class MapStateProbe
             {
                 _hasLoggedOnce = true;
                 _lastResult = open;
-                _log.LogInfo($"[map] open={open} | active={active} alpha={alpha:0.###} " +
+                _log.LogInfo($"[map] open={open} | active={active} " +
+                             $"alpha={alpha.ToString("0.###")} " +
                              $"fadeGroup={fgNote} obj={comp?.gameObject.name ?? "?"}");
             }
 
