@@ -35,8 +35,12 @@ public sealed class LedgerOverlay
 
     private const float RowHeight = 38f;
     private const float IconSize = 34f;
-    /// <summary>缺失列表一次显示几条。面板高度按这个数量排的。</summary>
-    private const int MissingRows = 6;
+    /// <summary>
+    /// 缺失列表一次显示几条。面板高度固定 707px（0.20–0.855），列表区约 598px，
+    /// 一行 38px → 最多 15 行。留给区域头/滚动提示/能力段的空间后取 5。
+    /// 之前是 6，加上滚动提示行会溢出到框外。
+    /// </summary>
+    private const int MissingRows = 5;
 
     private static readonly Color BgColor = new(0.03f, 0.04f, 0.05f, 0.50f);
     private static readonly Color TextColor = new(0.93f, 0.91f, 0.85f, 1f);
@@ -387,7 +391,8 @@ public sealed class LedgerOverlay
             if (_route != null && _route.Count > 0)
             {
                 var nextShown = false;
-                foreach (var step in _route.Steps.Take(5))
+                // 4 步：能力段一共 5 行（标题 + 4），再多就压到缺失列表
+                foreach (var step in _route.Steps.Take(4))
                 {
                     if (step.Owned)
                     {
