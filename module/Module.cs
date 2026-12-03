@@ -164,10 +164,21 @@ public sealed class SilkLedgerModule : IModule
             // 第一次观察只记录基线，不判定「刚解锁」。
             // 否则进存档那一刻，已经拥有的能力会全部被当成刚拿到，
             // 记到开场场景下，数据全错。
+            // 首次观察只建基线，不判定「刚解锁」。
+            //
+            // 坑：基线只在进程内，F12 热重载会新建实例、基线丢失，
+            // 于是重载那一刻已经拥有的能力全被判成「刚拿到」，记到当前场景
+            // （实测把丝线投掷/羽笔/疾冲全记成了「深坞」）。
+            //
+            // 所以：首次观察时，凡是已经拥有的能力都视为「本来就有」，
+            // 一律记进基线，绝不 write。要记录真实解锁点，只能从
+            // 「本次会话中观察到 false → true」来，那种情况必然发生在
+            // 基线建立之后。
             if (!_abilityBaselineDone)
             {
                 foreach (var (field, _, owned) in flags) _lastAbilities[field] = owned;
                 _abilityBaselineDone = true;
+                _host.Log($"[learn] 基线已建立（已拥有 {flags.Count(f => f.Owned)}/{flags.Count}），不记录");
                 return;
             }
 
