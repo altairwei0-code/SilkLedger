@@ -72,3 +72,51 @@ GetMapPosition / UpdateMapPosition
 | `data/pins.json` | 物品坐标（80 条） |
 | `data/scene_zones.json` | 场景 → 区域（546 条） |
 | Completionist Map 的 `transition_points.json` | 场景连接图（1597 条），做路线用 |
+
+---
+
+# 地图坐标换算（已求解）
+
+## 结论
+
+```
+地图坐标 = pos + 场景局部坐标 × 0.016428
+```
+
+`pos` 是「场景原点（左下角）在地图上的位置」，每房间不同，存在
+`data/map_transform.json`。系数 0.016428 ≈ 1/60.87。
+
+## 怎么算出来的
+
+不是估的。用 **610 对双向门** 的几何关系拟合：
+
+每个 `transition_points` 入口点都带自己在场景里的局部坐标。
+A 场景写着「去 B 的 ep」，B 里同一个 ep 又写回「去 A 的原门」——
+两个房间贴图中心的距离，除以两个场景尺寸之和的一半，就是 k。
+用 Huber 拟合压低标错的出口，残差中位数 **0.04 地图单位**。
+
+交叉验证：326 个贴图比例与房间一致的场景，用 sprite rect/ppu 除以
+场景尺寸得 0.016565，比主结果高 0.8%，正好是地图周围约 1% 的透明描边。
+
+## 原点约定（踩过坑）
+
+`pins.json` 的 x/y 是**以房间中心为原点**的。
+而地图房间的 `transform.position` 是贴图锚点，两者差半个房间。
+
+所以不能直接 `transform.position + local*scale`——会整体偏半个房间。
+正确做法是用数据里的 `pos`（已经把 `-sceneSize/2 * k` 折进去了）。
+
+## 已知数据瑕疵
+
+80 个 pin 里 78 个有变换数据，其中 **73 个落在房间贴图框内**，
+5 个略微越界（0.5–2.5 地图单位）：
+
+| 物品 | 场景 | 越界 |
+|---|---|---|
+| `Magnetite Dice` | Coral_33 | x 方向 2.47 |
+| `Mosscreep Tool 2` | Mosstown_02c | x 方向 1.49 |
+| `Zap Imbuement` | Coral_29 | y 方向 0.62 |
+| `Extractor` / `Lifeblood Syringe` | Crawl_08 | 各 0.5 |
+
+原因是 `persistent_scenes.json` 里的场景尺寸是**声明值**，
+部分场景实际可比声明的大（物品在边界外）。不是换算公式的问题。

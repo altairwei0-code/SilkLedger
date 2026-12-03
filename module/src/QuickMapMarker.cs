@@ -38,12 +38,25 @@ public sealed class QuickMapMarker
     private bool _built;
     private string _lastLabel = "";
 
-    // 地图贴图的实际尺寸与场景尺寸之比，由 data/map_transform.json 提供
-    // （tools/extract_map_transform.py 从 maps_assets_all.bundle 算出）。
-    // 读不到数据时退回 1，此时标点位置会有偏移。
-    private float _sceneToMapScale = 1f;
-    private Dictionary<string, (float X, float Y)> _sceneScale =
+    /// <summary>
+    /// 每个场景在地图上的变换。pos 是「场景原点（左下角）在地图上的坐标」，
+    /// scale 是「场景单位 → 地图单位」的系数。
+    /// 于是：地图坐标 = pos + 场景局部坐标 * scale。
+    ///
+    /// 数据由 tools/extract_map_transform.py 从 maps_assets_all.bundle 算出，
+    /// 系数 0.016428（≈ 1/60.87），是靠 610 对门的几何关系拟合出来的，
+    /// 不是估的。读不到数据时退回 1，标点会偏但功能不崩。
+    /// </summary>
+    internal sealed class SceneXform
+    {
+        public float Px, Py;      // 场景原点在地图上的位置
+        public float Sx, Sy;      // 缩放
+    }
+
+    private readonly Dictionary<string, SceneXform> _sceneXform =
         new(StringComparer.OrdinalIgnoreCase);
+
+    private float _globalScale = 1f;
 
     /// <summary>
     /// 载入每个场景的地图缩放系数。没有这份数据也能跑，只是标点不准。
@@ -58,16 +71,17 @@ public sealed class QuickMapMarker
                 return;
             }
 
+            // 格式是对象：{"_globalScale":[...], "Bone_12":{"pos":[x,y],"scale":[sx,sy],...}, ...}
+            // MiniJson 只会解析「对象数组」，所以这里自己走一遍。
             var text = File.ReadAllText(path);
-            var rows = MiniJson.ParseArrayOfObjects(text);
-            // 兼容两种格式：数组 [{scene,scaleX,scaleY}] 或对象
-            foreach (var r in rows)
+            if (!MapTransformParser.TryParse(text, _sceneXform, out var global))
             {
-                var s = MiniJson.Str(r, "scene");
-                if (string.IsNullOrEmpty(s)) continue;
-                _sceneScale[s] = (MiniJson.Num(r, "scaleX"), MiniJson.Num(r, "scaleY"));
+                _log.LogWarning("[mark] map_transform.json 解析失败");
+                return;
             }
-            _log.LogInfo($"[mark] 载入 {_sceneScale.Count} 个场景的地图缩放");
+            if (global > 0f) _globalScale = global;
+
+            _log.LogInfo($"[mark] 载入 {_sceneXform.Count} 个场景的地图变换，全局缩放 {_globalScale}");
         }
         catch (Exception e)
         {
@@ -75,13 +89,9 @@ public sealed class QuickMapMarker
         }
     }
 
-    /// <summary>取该场景的缩放系数；没有就用全局值。</summary>
-    private float ScaleFor(string scene)
-    {
-        if (!string.IsNullOrEmpty(scene) && _sceneScale.TryGetValue(scene, out var v) && v.X > 0f)
-            return v.X;
-        return _sceneToMapScale;
-    }
+    /// <summary>取该场景的地图变换；没有就返回 null（调用方会退回旧算法）。</summary>
+    private SceneXform? XformFor(string scene) =>
+        !string.IsNullOrEmpty(scene) && _sceneXform.TryGetValue(scene, out var v) ? v : null;
 
     public QuickMapMarker(ManualLogSource log) => _log = log;
 
@@ -122,11 +132,23 @@ public sealed class QuickMapMarker
             if (_root == null || _dot == null) { Note("UI 没建起来"); return; }
 
             var sceneName = SceneNameOf(mapScene);
-            var sceneScale = ScaleFor(sceneName);
+            var xf = XformFor(sceneName);
 
-            // 世界坐标 → 屏幕坐标
-            var world = comp.transform.position +
-                        new Vector3(localPos.x * sceneScale, localPos.y * sceneScale, 0f);
+            Vector3 world;
+            if (xf != null)
+            {
+                // 有精确变换：直接用数据算，不依赖场景里那个贴图锚点。
+                // pos 已经把「原点在房间左下角」这个偏移折进去了。
+                world = new Vector3(xf.Px + localPos.x * xf.Sx,
+                                    xf.Py + localPos.y * xf.Sy, 0f);
+            }
+            else
+            {
+                // 没数据：退回贴图锚点 + 全局缩放的粗算法，位置会偏
+                world = comp.transform.position +
+                        new Vector3(localPos.x, localPos.y, 0f) * _globalScale;
+                Note($"no transform for {sceneName}, using fallback");
+            }
 
             var cam = GetCamera();
             if (cam == null) { Note("没有相机"); Hide(); return; }
