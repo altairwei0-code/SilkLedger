@@ -72,7 +72,7 @@ class MiniTest
         int relicCnt = pins.Count(x => MiniJson.Str(x, "kind") == "Relic");
         Console.WriteLine($"pins 分类: Tool={toolCnt} Relic={relicCnt}");
 
-        bool ok = pins.Count == 80 && route.Count == 14 && toolCnt == 61 && relicCnt == 19
+        bool ok = pins.Count == 80 && route.Count == 16 && toolCnt == 61 && relicCnt == 19
                   && learned.Count == 1
                   && MiniJson.Str(learned[0], "label") == "丝球"
                   && t1.Count == 0 && Math.Abs(MiniJson.Num(t2[0],"b") + 3.5f) < 1e-6

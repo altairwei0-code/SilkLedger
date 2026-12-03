@@ -96,5 +96,19 @@
     "name": "丝球",
     "zone": "WEAVER_SHRINE",
     "hint": "织巢"
+  },
+  {
+    "step": 15,
+    "field": "hasDoubleJump",
+    "name": "二段跃",
+    "zone": "PEAK",
+    "hint": "尖峰，织巢尖塔顶的传承"
+  },
+  {
+    "step": 16,
+    "field": "hasSilkBossNeedle",
+    "name": "苍白之爪",
+    "zone": "CRADLE",
+    "hint": "摇篮，主线后期"
   }
 ]

@@ -17,6 +17,9 @@
   `learned_abilities.json`，供 `build_pins.py --learned` 回填
   （织巢尖塔那三个能力静态数据读不出地点）
 - `pins_unlocated.json` 每条带 `reason`，写清为什么没有位置
+- 主线能力补上 `hasDoubleJump`（二段跃）和 `hasSilkBossNeedle`（苍白之爪），
+  route.json 从 14 步扩到 16 步。这两个字段在 PlayerData 里确实存在，
+  以前漏了没进面板
 
 ## 0.2.0
 

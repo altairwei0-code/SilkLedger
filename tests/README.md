@@ -10,7 +10,7 @@ dotnet run --project tests
 
 - `JsonWriter` 输出能被 `System.Text.Json` 正确解析
 - 中文（UTF-8）不损坏
-- `MiniJson` 能解析真实的 `data/pins.json`（80 条）和 `data/route.json`（14 步）
+- `MiniJson` 能解析真实的 `data/pins.json`（80 条）和 `data/route.json`（16 步）
 - `data/scene_zones.json` / `data/quest_rewards.json` 是合法 JSON
 - 边界：空数组、转义字符、负数、科学计数法
 - 分类计数断言：Tool=61 / Relic=19

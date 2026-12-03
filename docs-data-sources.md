@@ -8,7 +8,7 @@
 | `data/pins_unlocated.json` | 没有位置数据的物品 | 同上 |
 | `data/scene_zones.json` | 场景 → MapZone（546 个场景） | `tools/extract_scene_zones.py` 从 assetbundle 抽 |
 | `data/quest_rewards.json` | 任务 → 奖励物品（24 条） | `tools/extract_quest_rewards.py` 抽 |
-| `data/route.json` | 主线推进顺序（14 步） | 人工维护（攻略知识） |
+| `data/route.json` | 主线推进顺序（16 步） | 人工维护（攻略知识） |
 
 前四个都能从游戏文件重新生成，**不要手改**；`route.json` 是攻略知识，手工维护。
 

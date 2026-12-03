@@ -141,7 +141,7 @@ PlayerData.Relics.RuntimeData       同上
 
 任务 → 奖励物品。从 `quests.bundle` 的 `rewardItem` 指针解析出来的。
 
-### data/route.json（14 步）
+### data/route.json（16 步）
 
 主线能力推进顺序，人工维护（攻略知识）。
 
