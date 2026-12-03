@@ -53,6 +53,8 @@ class P
         // 用 System.Text.Json 校验是否合法
         MiniTest.Run();
         Console.WriteLine();
+        TrackerTest.Run();
+        Console.WriteLine();
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(json);

@@ -157,11 +157,9 @@ public sealed class SilkLedgerModule : IModule
                 if (Input.GetKeyDown(KeyCode.RightArrow)) { _overlay.CycleZone(1); _host.Log("[key] →"); }
                 if (Input.GetKeyDown(KeyCode.UpArrow)) { _overlay.MoveCursor(-1); _host.Log("[key] ↑"); }
                 if (Input.GetKeyDown(KeyCode.DownArrow)) { _overlay.MoveCursor(1); _host.Log("[key] ↓"); }
-                if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
-                {
-                    _overlay.ConfirmTrack();
-                    _host.Log($"[key] Enter -> tracked={_overlay.TrackedItemId ?? "(none)"}");
-                }
+                // Enter 不再需要：光标停在哪就追哪（MoveCursor 里已同步）。
+                // 之前留着是因为可以「取消追踪」，但 ConfirmTrack 只处理区域物品，
+                // 光标在能力上时直接 return，按键等于失效，反而误导。
             }
 
             if (Input.GetKeyDown(KeyCode.F10)) _diag?.Run();
@@ -282,8 +280,12 @@ public sealed class SilkLedgerModule : IModule
             if (now < _nextTrackCheck) return;
             _nextTrackCheck = now + 0.2f;
 
-            // QuickMap 的开关由 Harmony hook 维护，比反射猜字段可靠
-            var mapOpen = QuickMapWatcher.IsOpen;
+            // QuickMap 的开关由 Harmony hook 维护，比反射猜字段可靠。
+            // patch 若挂不上（被别的 mod 抢先 / 方法改名），退回旧的反射探测，
+            // 至少不至于完全不显示 —— 只是可能在大地图上也冒出来。
+            var mapOpen = _quickMap?.IsInstalled == true
+                ? QuickMapWatcher.IsOpen
+                : (_mapProbe?.IsMapOpen() ?? false);
 
             // 能力页有选中的能力时，优先追踪能力（它没有坐标，走另一条路径）
             // 面板开着：以面板选择为准。

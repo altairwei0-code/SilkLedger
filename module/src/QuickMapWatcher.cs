@@ -64,8 +64,16 @@ public sealed class QuickMapWatcher
         catch (Exception e)
         {
             _log.LogError($"[qmap] 挂载失败: {e}");
+            _applied = false;
         }
     }
+
+    /// <summary>
+    /// patch 是否已生效。Module 用它决定要不要退回「靠地图 UI 状态猜」的旧方案。
+    /// 现在 MapStateProbe 还留着（虽然 QuickMap 那条判据不准），
+    /// 但没接进追踪逻辑。如果 patch 失败就该接回来，至少不至于完全不显示。
+    /// </summary>
+    public bool IsInstalled => _applied;
 
     /// <summary>
     /// TryOpenQuickMap 返回 bool（true = 真的打开了），

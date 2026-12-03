@@ -170,8 +170,9 @@ public sealed class QuickMapMarker
 
             if (!_root.activeSelf) _root.SetActive(true);
 
-            // 位置变化时打一次，方便判断标点落在哪
-            var posSig = $"{label}@{screen.x:0},{screen.y:0} world={world.x:0.#},{world.y:0.#}";
+            // 打点日志：world 是固定算出来的，screen 会随地图拖动变化。
+            // 必须按「目标变化」而不是「位置变化」触发，否则拖地图会刷屏。
+            var posSig = $"{label} world=({world.x:0.##},{world.y:0.##})";
             Note(posSig);
         }
         catch (Exception e)
@@ -199,22 +200,25 @@ public sealed class QuickMapMarker
     {
         try
         {
-            var pi = mapScene.GetType().GetProperty("IsMapped",
+            _isMappedProp ??= mapScene.GetType().GetProperty("IsMapped",
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            if (pi?.GetValue(mapScene) is bool b) return b;
+            if (_isMappedProp?.GetValue(mapScene) is bool b) return b;
             return true;   // 读不到就按可见处理，别把功能整个关掉
         }
         catch { return true; }
     }
+
+    private PropertyInfo? _isMappedProp;
+    private PropertyInfo? _nameProp;
 
     /// <summary>取 GameMapScene 的场景名（get_Name）。</summary>
     private string SceneNameOf(object mapScene)
     {
         try
         {
-            var pi = mapScene.GetType().GetProperty("Name",
+            _nameProp ??= mapScene.GetType().GetProperty("Name",
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            return pi?.GetValue(mapScene) as string ?? "";
+            return _nameProp?.GetValue(mapScene) as string ?? "";
         }
         catch { return ""; }
     }
@@ -232,9 +236,11 @@ public sealed class QuickMapMarker
         {
             if (string.IsNullOrEmpty(sceneName)) return null;
 
-            // 地图在换区域时会重建，索引 30 秒过期一次，够用又不至于卡
+            // 建索引要扫 800 多个对象，不能定期重建（会卡顿）。
+            // 策略：只在「还没建」或「查不到」时才重建，且限流 3 秒，
+            // 避免一直查不到的场景每帧重扫。
             var now = Time.unscaledTime;
-            if (_sceneIndex == null || now - _indexBuiltAt > 30f)
+            if (_sceneIndex == null)
             {
                 _sceneIndex = BuildIndex();
                 _indexBuiltAt = now;
@@ -242,7 +248,18 @@ public sealed class QuickMapMarker
                     _log.LogInfo($"[mark] 地图房间索引 {_sceneIndex.Count} 个");
             }
 
-            return _sceneIndex != null && _sceneIndex.TryGetValue(sceneName, out var v) ? v : null;
+            if (_sceneIndex != null && _sceneIndex.TryGetValue(sceneName, out var v) && v != null)
+                return v;
+
+            // 查不到：可能是地图刚换区域重建过，重建一次再试（限流）
+            if (now - _indexBuiltAt > 3f)
+            {
+                _indexBuiltAt = now;
+                _sceneIndex = BuildIndex();
+                if (_sceneIndex != null && _sceneIndex.TryGetValue(sceneName, out var v2))
+                    return v2;
+            }
+            return null;
         }
         catch { return null; }
     }

@@ -411,32 +411,6 @@ public sealed class LedgerOverlay
         _viewTop = Mathf.Clamp(_viewTop, 0, Mathf.Max(0, total - MissingRows));
     }
 
-    /// <summary>Enter：确认追踪光标所在的那一条。</summary>
-    public void ConfirmTrack()
-    {
-        try
-        {
-            if (_report == null || _report.Zones.Count == 0) return;
-            var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
-            if (_cursor < 0 || _cursor >= z.Missing.Count) return;
-
-            // 再按一次同一条 = 取消
-            _tracked = _tracked == _cursor ? -1 : _cursor;
-            Refresh();
-        }
-        catch (Exception e) { _log.LogError($"[ui] ConfirmTrack 失败: {e}"); }
-    }
-
-    /// <summary>
-    /// 光标移动时同步追踪目标。
-    /// 主人希望「指引和地图一起出现」，不该再要求手动 Enter 一次——
-    /// 停在哪一条就追哪一条。
-    /// </summary>
-    public void SyncTrackedToCursor()
-    {
-        _tracked = _cursor;
-    }
-
     /// <summary>已确认追踪的条目 ID；没有就 null。</summary>
     public string? TrackedItemId
     {

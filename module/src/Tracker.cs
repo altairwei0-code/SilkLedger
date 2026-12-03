@@ -35,16 +35,26 @@ public static class Tracker
 
     public static Result Compute(PinIndex.Pin pin, Vector2? player, string currentScene,
                                  string currentZone, string targetZoneName)
+        => Compute(pin.Scene, pin.Zone, new Vector2(pin.X, pin.Y), player,
+                   currentScene, currentZone, targetZoneName);
+
+    /// <summary>
+    /// 不依赖 PinIndex 的重载，方便单元测试（测试项目没有 PinIndex 的依赖）。
+    /// </summary>
+    public static Result Compute(string targetScene, string targetZone,
+                                 Vector2 targetPos, Vector2? player,
+                                 string currentScene, string currentZone,
+                                 string targetZoneName)
     {
         var r = new Result();
 
         var sameScene = !string.IsNullOrEmpty(currentScene)
-                        && string.Equals(pin.Scene, currentScene, StringComparison.OrdinalIgnoreCase);
+                        && string.Equals(targetScene, currentScene, StringComparison.OrdinalIgnoreCase);
 
         // 跨房间但同区域：比如人站在 Dock_01，燧石板在 Dock_02b，两者都是深坞。
         // 这种情况算不了直线距离（不同场景坐标系不通用），但要说清「就在这个区域」。
         var sameZone = !string.IsNullOrEmpty(currentZone)
-                       && string.Equals(pin.Zone, currentZone, StringComparison.OrdinalIgnoreCase);
+                       && string.Equals(targetZone, currentZone, StringComparison.OrdinalIgnoreCase);
         r.SameZone = sameZone;
         r.OtherZone = targetZoneName;
 
@@ -55,8 +65,8 @@ public static class Tracker
         }
 
         r.SameScene = true;
-        r.Dx = pin.X - player.Value.x;
-        r.Dy = pin.Y - player.Value.y;
+        r.Dx = targetPos.x - player.Value.x;
+        r.Dy = targetPos.y - player.Value.y;
         r.Distance = Mathf.Sqrt(r.Dx * r.Dx + r.Dy * r.Dy) / UnitsPerMeter;
 
         r.Arrow = ArrowOf(r.Dx, r.Dy);

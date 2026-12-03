@@ -12,6 +12,13 @@
     <Compile Include="Program.cs" />
     <Compile Include="MiniTest.cs" />
     <Compile Include="MiniJson.cs" />
+    <Compile Include="TrackerTest.cs" />
+    <Compile Include="UnityShim.cs" />
+    <Compile Include="PinIndexStub.cs" />
+    <Compile Include="BepInExStub.cs" />
     <Compile Include="../module/src/Json.cs" />
+    <!-- 直接编译真实代码来测，不是复制品 -->
+    <Compile Include="../module/src/Tracker.cs" />
+    <Compile Include="../module/src/SceneGraph.cs" />
   </ItemGroup>
 </Project>
