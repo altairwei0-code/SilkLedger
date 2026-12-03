@@ -29,6 +29,7 @@ public sealed class SilkLedgerModule : IModule
     private MapStateProbe? _mapProbe;
     private QuickMapWatcher? _quickMap;
     private TrackBar? _trackBar;
+    private QuickMapMarker? _mapMarker;
     private DiagLocalization? _diag;
 
     private ConfigEntry<KeyCode> _dumpKey = null!;
@@ -80,6 +81,7 @@ public sealed class SilkLedgerModule : IModule
         _quickMap = new QuickMapWatcher(MakeLogSource(host));
         _quickMap.Install();
         _trackBar = new TrackBar(MakeLogSource(host));
+        _mapMarker = new QuickMapMarker(MakeLogSource(host));
         _diag = new DiagLocalization(MakeLogSource(host));
         _overlay.SetRoute(_route);
 
@@ -99,6 +101,7 @@ public sealed class SilkLedgerModule : IModule
     {
         try { _overlay?.Dispose(); } catch { }
         try { _trackBar?.Dispose(); } catch { }
+        try { _mapMarker?.Dispose(); } catch { }
         try { _quickMap?.Uninstall(); } catch { }
         _host.Log("[module] 已停止");
     }
@@ -235,8 +238,21 @@ public sealed class SilkLedgerModule : IModule
             var ability = _overlay.TrackedAbility;
             if (ability != null)
             {
-                if (mapOpen) _trackBar?.SetContent(DescribeAbility(ability));
-                else _trackBar?.Hide();
+                if (mapOpen)
+                {
+                    _trackBar?.SetContent(DescribeAbility(ability));
+                    // 有精确场景就在地图上标点（能力本身没有坐标，标在房间中心）
+                    if (!string.IsNullOrEmpty(ability.Scene))
+                        _mapMarker?.Show(_mapMarker.FindMapScene(ability.Scene),
+                                         Vector2.zero, ability.Name);
+                    else
+                        _mapMarker?.Hide();
+                }
+                else
+                {
+                    _trackBar?.Hide();
+                    _mapMarker?.Hide();
+                }
                 return;
             }
 
@@ -259,6 +275,7 @@ public sealed class SilkLedgerModule : IModule
             if (!mapOpen || string.IsNullOrEmpty(id) || _pins == null)
             {
                 _trackBar?.Hide();
+                _mapMarker?.Hide();
                 return;
             }
 
@@ -266,6 +283,7 @@ public sealed class SilkLedgerModule : IModule
             if (pin == null)
             {
                 _trackBar?.Hide();
+                _mapMarker?.Hide();
                 return;
             }
 
@@ -297,6 +315,13 @@ public sealed class SilkLedgerModule : IModule
 
             var text = $"<color=#8fe0c8>追踪</color>  {pin.Id}  ·  {detail}";
             _trackBar?.SetContent(text);
+
+            // 地图上标出目标位置（用物品在场景内的真实局部坐标）
+            var mapScene = _mapMarker?.FindMapScene(pin.Scene);
+            if (mapScene != null)
+                _mapMarker!.Show(mapScene, new Vector2(pin.X, pin.Y), pin.Id);
+            else
+                _mapMarker?.Hide();
         }
         catch (Exception e)
         {
