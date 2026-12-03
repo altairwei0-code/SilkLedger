@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using BepInEx.Logging;
@@ -37,9 +38,50 @@ public sealed class QuickMapMarker
     private bool _built;
     private string _lastLabel = "";
 
-    // 地图贴图的实际尺寸与场景尺寸之比。留空时用「1 单位 = 1 像素」的初值，
-    // 实测后可以校正。
-    private const float SceneUnitToMapUnit = 1f;
+    // 地图贴图的实际尺寸与场景尺寸之比，由 data/map_transform.json 提供
+    // （tools/extract_map_transform.py 从 maps_assets_all.bundle 算出）。
+    // 读不到数据时退回 1，此时标点位置会有偏移。
+    private float _sceneToMapScale = 1f;
+    private Dictionary<string, (float X, float Y)> _sceneScale =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 载入每个场景的地图缩放系数。没有这份数据也能跑，只是标点不准。
+    /// </summary>
+    public void LoadTransform(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+            {
+                _log.LogWarning($"[mark] 找不到 {path}，标点位置会不准");
+                return;
+            }
+
+            var text = File.ReadAllText(path);
+            var rows = MiniJson.ParseArrayOfObjects(text);
+            // 兼容两种格式：数组 [{scene,scaleX,scaleY}] 或对象
+            foreach (var r in rows)
+            {
+                var s = MiniJson.Str(r, "scene");
+                if (string.IsNullOrEmpty(s)) continue;
+                _sceneScale[s] = (MiniJson.Num(r, "scaleX"), MiniJson.Num(r, "scaleY"));
+            }
+            _log.LogInfo($"[mark] 载入 {_sceneScale.Count} 个场景的地图缩放");
+        }
+        catch (Exception e)
+        {
+            _log.LogWarning($"[mark] 读缩放表失败: {e.Message}");
+        }
+    }
+
+    /// <summary>取该场景的缩放系数；没有就用全局值。</summary>
+    private float ScaleFor(string scene)
+    {
+        if (!string.IsNullOrEmpty(scene) && _sceneScale.TryGetValue(scene, out var v) && v.X > 0f)
+            return v.X;
+        return _sceneToMapScale;
+    }
 
     public QuickMapMarker(ManualLogSource log) => _log = log;
 
@@ -79,9 +121,12 @@ public sealed class QuickMapMarker
             if (!_built) Build();
             if (_root == null || _dot == null) { Note("UI 没建起来"); return; }
 
+            var sceneName = SceneNameOf(mapScene);
+            var sceneScale = ScaleFor(sceneName);
+
             // 世界坐标 → 屏幕坐标
             var world = comp.transform.position +
-                        new Vector3(localPos.x, localPos.y, 0f) * SceneUnitToMapUnit;
+                        new Vector3(localPos.x * sceneScale, localPos.y * sceneScale, 0f);
 
             var cam = GetCamera();
             if (cam == null) { Note("没有相机"); Hide(); return; }
@@ -92,8 +137,8 @@ public sealed class QuickMapMarker
             // Canvas 是 ScreenSpaceOverlay，所以屏幕坐标直接就是 anchoredPosition
             // （锚点设在左下角，pivot 也设左下角）
             var canvas = _root.GetComponent<Canvas>();
-            var scale = canvas != null && canvas.scaleFactor > 0 ? canvas.scaleFactor : 1f;
-            _dot.anchoredPosition = new Vector2(screen.x / scale, screen.y / scale);
+            var uiScale = canvas != null && canvas.scaleFactor > 0 ? canvas.scaleFactor : 1f;
+            _dot.anchoredPosition = new Vector2(screen.x / uiScale, screen.y / uiScale);
 
             if (_label != null && _lastLabel != label)
             {
@@ -138,6 +183,18 @@ public sealed class QuickMapMarker
             return true;   // 读不到就按可见处理，别把功能整个关掉
         }
         catch { return true; }
+    }
+
+    /// <summary>取 GameMapScene 的场景名（get_Name）。</summary>
+    private string SceneNameOf(object mapScene)
+    {
+        try
+        {
+            var pi = mapScene.GetType().GetProperty("Name",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            return pi?.GetValue(mapScene) as string ?? "";
+        }
+        catch { return ""; }
     }
 
     /// <summary>

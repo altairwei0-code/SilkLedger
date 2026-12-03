@@ -88,6 +88,7 @@ public sealed class SilkLedgerModule : IModule
         _quickMap.Install();
         _trackBar = new TrackBar(MakeLogSource(host));
         _mapMarker = new QuickMapMarker(MakeLogSource(host));
+        _mapMarker.LoadTransform(Path.Combine(dataDir, "map_transform.json"));
         _diag = new DiagLocalization(MakeLogSource(host));
         _overlay.SetRoute(_route);
 
