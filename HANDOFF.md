@@ -214,10 +214,15 @@ PlayerData.Relics.RuntimeData       同上
 - 跨场景：`不在此场景（在深坞）`
 - 坐标参考系已核实（误差 0.004），可以直接算距离
 
-**待验证**：`MapStateProbe` 用 `InventoryWideMap.activeInHierarchy ||
-fadeGroup.currentAlpha > 0.3` 判断地图是否打开。这两个条件是按类型结构推的，
-**没在真机验证过**。首次探测会把实际值打进日志（`[map] 首次采样 ...`），
-对照游戏表现调整阈值即可。
+**QuickMap 判定（已实测）**：试过 `GameManager.isPaused`（恒 false）和
+`InventoryWideMap.activeInHierarchy`（那是背包大地图，与 QuickMap 不同步），
+都不可靠。最终用 Harmony hook `GameMap.TryOpenQuickMap()` /
+`CloseQuickMap()` 维护开关状态，实测可用。
+
+**路线图的已知缺口**：`data/scene_graph.json` 来自 transition_points，
+**不含电梯 / 铃铛 / 管道**这类交通方式。所以跨区域路线可能是错的
+（实测 Dock_01 → Dock_02b 会绕回骨之径）。目前只在「下一跳与目标同区域」
+时才显示路线，否则只说区域名。要补全得从场景 FSM 里抽电梯目标，成本较高。
 
 ### ⑤ 区域名翻译
 

@@ -8,28 +8,33 @@ using UnityEngine;
 namespace SilkLedger;
 
 /// <summary>
-/// 判断「玩家是不是正开着地图」。
+/// 判断「玩家是不是正开着走路时按 TAB 的小地图（QuickMap）」。
 ///
 /// 为什么要这个：主人要求追踪指引只在看地图时出现，平时不能破坏沉浸感。
 ///
-/// 游戏里管地图 UI 的是 InventoryWideMap（有 fadeGroup，带 currentAlpha）。
-/// 但它的显隐方式不确定——可能是对象 active，也可能是 alpha 渐隐。
-/// 所以这里同时看几个信号，任一成立就认为地图开着：
-///   1. InventoryWideMap 实例存在且 activeInHierarchy
-///   2. 它的 fadeGroup.currentAlpha 明显大于 0
+/// 注意区分两种地图：
+///   - 背包里的大地图（InventoryWideMap）—— 不是这个
+///   - 走路时按 TAB 的 QuickMap —— 才是这个
 ///
-/// 第一次探测会把实际值打进日志，方便对照游戏里的真实表现校正阈值。
+/// QuickMap 没有独立的开合字段，但打开时游戏会暂停（GameManager.isPaused）。
+/// 实测依据：GameManager 上有 isPaused 字段和 GamePausedChange 事件。
+///
+/// 所以主判据用 isPaused；InventoryWideMap.activeInHierarchy 作为辅助信号
+/// （放开面板时它也会 true，所以两个信号是「或」的关系，任一成立即显示，
+/// 因为两种情况下玩家都在看地图，指引都该出现）。
 /// </summary>
 public sealed class MapStateProbe
 {
     private readonly ManualLogSource _log;
     private Type? _wideMapType;
+    private Type? _gmType;
     private bool _typeLooked;
 
     // 缓存的成员句柄（反射查找很贵，别每帧走）
     private FieldInfo? _fadeGroupField;
     private PropertyInfo? _alphaTotalProp;
     private FieldInfo? _alphaField;
+    private FieldInfo? _isPausedField;
 
     private bool _lastResult;
     private bool _hasLoggedOnce;
@@ -50,9 +55,14 @@ public sealed class MapStateProbe
             {
                 _typeLooked = true;
                 _wideMapType = GameAsm?.GetType("InventoryWideMap", false);
-                if (_wideMapType == null)
-                    _log.LogWarning("[map] 找不到 InventoryWideMap 类型，追踪指引将不可用");
+                _gmType = GameAsm?.GetType("GameManager", false);
+                if (_gmType == null)
+                    _log.LogWarning("[map] 找不到 GameManager 类型，追踪指引将不可用");
             }
+
+            // 主判据：游戏暂停 = 玩家在看地图/背包/菜单
+            if (ReadPaused() is bool paused && paused) return true;
+
             if (_wideMapType == null) return false;
 
             var inst = FindInstance();
@@ -100,10 +110,10 @@ public sealed class MapStateProbe
             }
             catch (Exception e) { fgNote = "异常 " + e.GetType().Name; }
 
-            // 两个信号（实测：开地图 active 立刻为 true，alpha 从 0 淡入到 1）
-            //   active 是主判据，实测开关地图时准确翻转
-            //   alpha 只作兜底，阈值取 0.05 —— 淡入刚起步时只有 0.03 左右，
-            //   设 0.3 会把刚打开的几帧判成「关着」
+            // 判定顺序：
+            //   1. isPaused（主）—— QuickMap / 背包 / 菜单都会暂停游戏
+            //   2. activeInHierarchy（辅）—— 背包大地图打开时也会 true
+            //   3. alpha > 0.05（兜底）—— 淡入刚起步只有 0.03，阈值不能设高
             var open = active || (!float.IsNaN(alpha) && alpha > 0.05f);
 
             // 只在「结果变化」或首帧打日志。这样开一次地图、关一次地图，
@@ -112,7 +122,8 @@ public sealed class MapStateProbe
             {
                 _hasLoggedOnce = true;
                 _lastResult = open;
-                _log.LogInfo($"[map] open={open} | active={active} " +
+                _log.LogInfo($"[map] open={open} paused={ReadPaused()?.ToString() ?? "?"} " +
+                             $"active={active} " +
                              $"alpha={alpha.ToString("0.###")} " +
                              $"fadeGroup={fgNote} obj={comp?.gameObject.name ?? "?"}");
             }
@@ -134,6 +145,26 @@ public sealed class MapStateProbe
     /// 找 InventoryWideMap 实例。它是 UI 组件，正常关了地图会 active=false，
     /// FindObjectOfType 默认只找 active 的，所以用 FindObjectsOfTypeAll 兜住。
     /// </summary>
+    /// <summary>
+    /// 读 GameManager.isPaused。QuickMap / 背包 / 菜单打开时游戏会暂停。
+    /// 读不到返回 null（和「未暂停」区分开）。
+    /// </summary>
+    private bool? ReadPaused()
+    {
+        try
+        {
+            if (_gmType == null) return null;
+            var inst = _gmType.GetProperty("instance",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+            if (inst == null) return null;
+
+            _isPausedField ??= _gmType.GetField("isPaused",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            return _isPausedField?.GetValue(inst) is bool b ? b : null;
+        }
+        catch { return null; }
+    }
+
     private object? FindInstance()
     {
         try

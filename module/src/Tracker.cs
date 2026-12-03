@@ -16,6 +16,10 @@ public static class Tracker
     public sealed class Result
     {
         public bool SameScene;
+        /// <summary>目标和自己同区域但不同房间（深坞里 Dock_01 vs Dock_02b）。</summary>
+        public bool SameZone;
+        /// <summary>目标在别的区域时的区域中文名。</summary>
+        public string OtherZone = "";
         public float Distance;
         public float Dx, Dy;
         /// <summary>八方向箭头，如 "↘"</summary>
@@ -29,12 +33,20 @@ public static class Tracker
     // 1 格 ≈ 1 米（游戏内单位换算，只用于显示，不做逻辑判断）
     private const float UnitsPerMeter = 1f;
 
-    public static Result Compute(PinIndex.Pin pin, Vector2? player, string currentScene)
+    public static Result Compute(PinIndex.Pin pin, Vector2? player, string currentScene,
+                                 string currentZone, string targetZoneName)
     {
         var r = new Result();
 
         var sameScene = !string.IsNullOrEmpty(currentScene)
                         && string.Equals(pin.Scene, currentScene, StringComparison.OrdinalIgnoreCase);
+
+        // 跨房间但同区域：比如人站在 Dock_01，燧石板在 Dock_02b，两者都是深坞。
+        // 这种情况算不了直线距离（不同场景坐标系不通用），但要说清「就在这个区域」。
+        var sameZone = !string.IsNullOrEmpty(currentZone)
+                       && string.Equals(pin.Zone, currentZone, StringComparison.OrdinalIgnoreCase);
+        r.SameZone = sameZone;
+        r.OtherZone = targetZoneName;
 
         if (!sameScene || player == null)
         {
@@ -104,13 +116,31 @@ public static class Tracker
         };
     }
 
+    /// <summary>
+    /// 场景图里的下一跳。跨房间时告诉玩家「先往哪去」。
+    /// 返回 null 表示算不出来（没图，或两点不连通）。
+    /// </summary>
+    public static string? NextHop(SceneGraph? graph, string from, string to)
+    {
+        if (graph == null) return null;
+        if (string.IsNullOrEmpty(from) || string.IsNullOrEmpty(to)) return null;
+        if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase)) return null;
+        return graph.NextStep(from, to);
+    }
+
     /// <summary>一行文字，直接丢给面板。不相同时说明「不在同一场景」。</summary>
     public static string Describe(Result r, string targetZoneName)
     {
         if (!r.SameScene)
+        {
+            // 同区域不同房间：这才是「深坞里但不在这个房间」的常见情况
+            if (r.SameZone)
+                return "同区域，换房间找";
+
             return string.IsNullOrEmpty(targetZoneName)
                 ? "不在此场景"
-                : $"不在此场景（在{targetZoneName}）";
+                : $"在{targetZoneName}";
+        }
 
         var parts = new System.Collections.Generic.List<string>
         {

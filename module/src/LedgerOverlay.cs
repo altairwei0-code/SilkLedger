@@ -127,6 +127,7 @@ public sealed class LedgerOverlay
 
             _visible = !_visible;
             _root.SetActive(_visible);
+            if (_visible) AutoSelectFirst();
             if (_visible) Refresh();
         }
         catch (Exception e)
@@ -329,6 +330,25 @@ public sealed class LedgerOverlay
 
     // ---------- 刷新 ----------
 
+    /// <summary>
+    /// 面板刚打开时，光标默认落在第一条缺失物品上。
+    /// 这样打开地图立刻就有追踪，不用先按方向键。
+    /// </summary>
+    private void AutoSelectFirst()
+    {
+        try
+        {
+            if (_report == null || _report.Zones.Count == 0) return;
+            var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
+            if (z.Missing.Count == 0) { _cursor = -1; _tracked = -1; return; }
+
+            if (_cursor < 0 || _cursor >= z.Missing.Count) _cursor = 0;
+            _viewTop = 0;
+            _tracked = _cursor;
+        }
+        catch { }
+    }
+
     /// <summary>← → 换区域。光标和追踪都重置到新区域。</summary>
     public void CycleZone(int delta)
     {
@@ -339,6 +359,7 @@ public sealed class LedgerOverlay
             _cursor = -1;    // 换区域后光标归位
             _tracked = -1;   // 追踪的是旧区域的物品，作废
             _viewTop = 0;
+            AutoSelectFirst();
             Refresh();
         }
         catch (Exception e) { _log.LogError($"[ui] CycleZone 失败: {e}"); }
@@ -367,6 +388,7 @@ public sealed class LedgerOverlay
             }
 
             EnsureCursorVisible(z.Missing.Count);
+            _tracked = _cursor;   // 停在哪条就追哪条，不用再按 Enter
             Refresh();
         }
         catch (Exception e) { _log.LogError($"[ui] MoveCursor 失败: {e}"); }
@@ -397,6 +419,16 @@ public sealed class LedgerOverlay
         catch (Exception e) { _log.LogError($"[ui] ConfirmTrack 失败: {e}"); }
     }
 
+    /// <summary>
+    /// 光标移动时同步追踪目标。
+    /// 主人希望「指引和地图一起出现」，不该再要求手动 Enter 一次——
+    /// 停在哪一条就追哪一条。
+    /// </summary>
+    public void SyncTrackedToCursor()
+    {
+        _tracked = _cursor;
+    }
+
     /// <summary>已确认追踪的条目 ID；没有就 null。</summary>
     public string? TrackedItemId
     {
@@ -419,6 +451,14 @@ public sealed class LedgerOverlay
         try
         {
             var r = _report;
+
+            // 报告刚刷新时（换区域/换场景）光标可能失效，兜一下
+            if (r.Zones.Count > 0)
+            {
+                var zc = r.Zones[Mathf.Clamp(_zoneIndex, 0, r.Zones.Count - 1)];
+                if (zc.Missing.Count > 0 && (_cursor < 0 || _cursor >= zc.Missing.Count))
+                    AutoSelectFirst();
+            }
 
             ClearArea(_headerArea);
             ClearArea(_listArea);

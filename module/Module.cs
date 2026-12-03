@@ -23,9 +23,11 @@ public sealed class SilkLedgerModule : IModule
 
     private GameSnapshot _snapshot = null!;
     private PinIndex? _pins;
+    private SceneGraph? _graph;
     private Route? _route;
     private LedgerOverlay _overlay = null!;
     private MapStateProbe? _mapProbe;
+    private QuickMapWatcher? _quickMap;
     private TrackBar? _trackBar;
     private DiagLocalization? _diag;
 
@@ -42,6 +44,8 @@ public sealed class SilkLedgerModule : IModule
     private float _nextSceneCheck;
     private const float SceneCheckInterval = 0.5f;
     private float _nextTrackCheck;
+    private string _lastTrackSig = "";
+    private string _lastTrackedId = "";
     /// <summary>是否已经拍过能力基线（进存档后的第一帧）。</summary>
     private bool _abilityBaselineDone;
     /// <summary>上一次看到的能力状态，用来发现「刚刚拿到」的那一刻。</summary>
@@ -67,11 +71,14 @@ public sealed class SilkLedgerModule : IModule
 
         var dataDir = Path.Combine(host.PluginRoot, "data");
         _pins = PinIndex.Load(Path.Combine(dataDir, "pins.json"), MakeLogSource(host));
+        _graph = SceneGraph.Load(Path.Combine(dataDir, "scene_graph.json"), MakeLogSource(host));
         _route = Route.Load(Path.Combine(dataDir, "route.json"), MakeLogSource(host));
 
         _snapshot = new GameSnapshot(MakeLogSource(host), _pins, _route);
         _overlay = new LedgerOverlay(MakeLogSource(host));
         _mapProbe = new MapStateProbe(MakeLogSource(host));
+        _quickMap = new QuickMapWatcher(MakeLogSource(host));
+        _quickMap.Install();
         _trackBar = new TrackBar(MakeLogSource(host));
         _diag = new DiagLocalization(MakeLogSource(host));
         _overlay.SetRoute(_route);
@@ -92,6 +99,7 @@ public sealed class SilkLedgerModule : IModule
     {
         try { _overlay?.Dispose(); } catch { }
         try { _trackBar?.Dispose(); } catch { }
+        try { _quickMap?.Uninstall(); } catch { }
         _host.Log("[module] 已停止");
     }
 
@@ -181,9 +189,23 @@ public sealed class SilkLedgerModule : IModule
             if (now < _nextTrackCheck) return;
             _nextTrackCheck = now + 0.2f;
 
-            var mapOpen = _mapProbe.IsMapOpen();
+            // QuickMap 的开关由 Harmony hook 维护，比反射猜字段可靠
+            var mapOpen = QuickMapWatcher.IsOpen;
             // 只追踪「按 Enter 确认过」的那一条，光标移动不改变追踪目标
             var id = _overlay.TrackedItemId;
+
+            // 面板没开时 _report 可能还没建过，TrackedItemId 会是 null。
+            // 记住最后一次有效的追踪目标，这样关掉面板后浮条仍然跟着地图显示。
+            if (!string.IsNullOrEmpty(id)) _lastTrackedId = id;
+            else if (!string.IsNullOrEmpty(_lastTrackedId)) id = _lastTrackedId;
+
+            // 诊断：状态变化时打一行，定位「为什么不显示」
+            var sig = $"open={mapOpen} id={id ?? "(none)"} pins={(_pins != null)}";
+            if (sig != _lastTrackSig)
+            {
+                _lastTrackSig = sig;
+                _host.Log($"[track] {sig}");
+            }
 
             if (!mapOpen || string.IsNullOrEmpty(id) || _pins == null)
             {
@@ -200,12 +222,31 @@ public sealed class SilkLedgerModule : IModule
 
             var player = _snapshot.PlayerPosition();
             var scene = _snapshot.CurrentScene;
-            var result = Tracker.Compute(pin, player, scene);
-
             var zoneName = ZoneNames.Of(pin.Zone);
+            var currentZone = _snapshot.ZoneOfScene(scene);
+
+            var result = Tracker.Compute(pin, player, scene, currentZone, zoneName);
+
             // 浮条内容：目标名 + 方位距离
-            var text = $"<color=#8fe0c8>追踪</color>  {pin.Id}  ·  " +
-                       Tracker.Describe(result, zoneName);
+            var detail = Tracker.Describe(result, zoneName);
+
+            // 不在同一房间时，补充「下一跳往哪走」
+            if (!result.SameScene)
+            {
+                var hop = Tracker.NextHop(_graph, scene, pin.Scene);
+                // 只信「同区域内的下一跳」。跨区域的路线图缺电梯/铃铛这类
+                // 交通方式（它们不走 transition_points），路线可能是错的，
+                // 与其指错方向，不如只说区域名。
+                var hopZone = string.IsNullOrEmpty(hop) ? "" : _snapshot.ZoneOfScene(hop!);
+                var hopUsable = !string.IsNullOrEmpty(hop)
+                                && !string.IsNullOrEmpty(hopZone)
+                                && string.Equals(hopZone, currentZone, StringComparison.OrdinalIgnoreCase);
+
+                if (hopUsable)
+                    detail += $"  ·  先往 {hop}";
+            }
+
+            var text = $"<color=#8fe0c8>追踪</color>  {pin.Id}  ·  {detail}";
             _trackBar?.SetContent(text);
         }
         catch (Exception e)
