@@ -16,7 +16,7 @@ namespace SilkLedger.Module;
 /// </summary>
 public sealed class SilkLedgerModule : IModule
 {
-    public string Version => "0.2.1-hotreload";
+    public string Version => "0.3.0-hotreload";
 
     private IModuleHost _host = null!;
     private ConfigFile _config = null!;
@@ -25,6 +25,7 @@ public sealed class SilkLedgerModule : IModule
     private PinIndex? _pins;
     private Route? _route;
     private LedgerOverlay _overlay = null!;
+    private MapStateProbe? _mapProbe;
     private DiagLocalization? _diag;
 
     private ConfigEntry<KeyCode> _dumpKey = null!;
@@ -39,6 +40,7 @@ public sealed class SilkLedgerModule : IModule
     /// <summary>下次检查换场景的时间。以前漏了这个，导致每帧都做反射扫描。</summary>
     private float _nextSceneCheck;
     private const float SceneCheckInterval = 0.5f;
+    private float _nextTrackCheck;
     /// <summary>是否已经拍过能力基线（进存档后的第一帧）。</summary>
     private bool _abilityBaselineDone;
     /// <summary>上一次看到的能力状态，用来发现「刚刚拿到」的那一刻。</summary>
@@ -68,6 +70,7 @@ public sealed class SilkLedgerModule : IModule
 
         _snapshot = new GameSnapshot(MakeLogSource(host), _pins, _route);
         _overlay = new LedgerOverlay(MakeLogSource(host));
+        _mapProbe = new MapStateProbe(MakeLogSource(host));
         _diag = new DiagLocalization(MakeLogSource(host));
         _overlay.SetRoute(_route);
 
@@ -105,6 +108,10 @@ public sealed class SilkLedgerModule : IModule
             // 但绝不能每帧跑完整快照——那会把帧率拖垮。LearnAbilities 自己限流。
             LearnAbilities();
 
+            // 追踪指引：只有开着地图才算、才显示。别的时候一律隐藏，
+            // 免得破坏沉浸感（主人明确要求）。
+            UpdateTracking();
+
             if (_overlay.IsShown)
             {
                 // 方向键切区域（界面调试统一用方向键）
@@ -113,6 +120,9 @@ public sealed class SilkLedgerModule : IModule
                 // 上下滚动缺失列表
                 if (Input.GetKeyDown(KeyCode.UpArrow)) _overlay.ScrollMissing(-1);
                 if (Input.GetKeyDown(KeyCode.DownArrow)) _overlay.ScrollMissing(1);
+                // J/K 选上一条 / 下一条，选中后才有追踪
+                if (Input.GetKeyDown(KeyCode.J)) _overlay.MoveSelection(-1);
+                if (Input.GetKeyDown(KeyCode.K)) _overlay.MoveSelection(1);
             }
 
             if (Input.GetKeyDown(KeyCode.F10)) _diag?.Run();
@@ -147,6 +157,56 @@ public sealed class SilkLedgerModule : IModule
     /// 性能：只读 14 个布尔值（ReadAbilityFlags），不建目录、不取图标。
     /// 一秒钟最多跑 4 次，单次开销是「14 次反射读字段」量级，可以忽略。
     /// </summary>
+    /// <summary>
+    /// 更新追踪指引。
+    ///
+    /// 规则（主人要求）：
+    ///   - 只有正在看地图时才显示
+    ///   - 没选中物品时不显示
+    ///   - 同场景给方向和距离；不同场景只说「在哪个区域」
+    ///
+    /// 性能：限流 0.2 秒。位置读取和 pins 查找都不该每帧做。
+    /// </summary>
+    private void UpdateTracking()
+    {
+        try
+        {
+            if (_mapProbe == null) return;
+
+            var now = Time.unscaledTime;
+            if (now < _nextTrackCheck) return;
+            _nextTrackCheck = now + 0.2f;
+
+            var mapOpen = _mapProbe.IsMapOpen();
+            var id = _overlay.SelectedItemId;
+
+            if (!mapOpen || string.IsNullOrEmpty(id) || _pins == null)
+            {
+                _overlay.SetTracking("", false);
+                return;
+            }
+
+            var pin = _pins.Get(id!);
+            if (pin == null)
+            {
+                _overlay.SetTracking("", false);
+                return;
+            }
+
+            var player = _snapshot.PlayerPosition();
+            var scene = _snapshot.CurrentScene;
+            var result = Tracker.Compute(pin, player, scene);
+
+            var zoneName = ZoneNames.Of(pin.Zone);
+            var text = "追踪：" + Tracker.Describe(result, zoneName);
+            _overlay.SetTracking(text, true);
+        }
+        catch (Exception e)
+        {
+            _host.Warn($"[track] 更新追踪失败: {e.Message}");
+        }
+    }
+
     private void LearnAbilities()
     {
         try

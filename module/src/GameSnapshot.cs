@@ -265,6 +265,44 @@ public sealed class GameSnapshot
         catch { return ""; }
     }
 
+    // ---------- 玩家位置 ----------
+
+    private object? _hero;
+    private System.Reflection.PropertyInfo? _heroTransformProp;
+    private bool _heroLookupFailed;
+
+    /// <summary>
+    /// 玩家在当前场景的局部坐标。读不到就返回 null（主菜单、过场、未进存档）。
+    /// 只在需要时调用，别放进每帧路径。
+    /// </summary>
+    public Vector2? PlayerPosition()
+    {
+        try
+        {
+            if (_heroLookupFailed) return null;
+            if (!EnsureReady()) return null;
+
+            // GameManager.&lt;hero_ctrl&gt;k__BackingField 是 private 字段，
+            // Member() 已经按名字缓存了 FieldInfo，这里直接读。
+            _hero ??= Member(_gm, "<hero_ctrl>k__BackingField")
+                      ?? StaticMember(T("HeroController"), "instance");
+            if (_hero == null) return null;
+
+            // HeroController 继承 MonoBehaviour，transform 在 MonoBehaviour 上
+            _heroTransformProp ??= typeof(Component).GetProperty("transform");
+            if (_heroTransformProp?.GetValue(_hero) is not Transform tr || tr == null)
+                return null;
+
+            var p = tr.position;
+            return new Vector2(p.x, p.y);
+        }
+        catch
+        {
+            _heroLookupFailed = true;
+            return null;
+        }
+    }
+
     private int PInt(string f, int fb = 0) => Member(_pd, f) switch
     {
         int i => i, byte b => b, short s => s, float x => (int)x, _ => fb

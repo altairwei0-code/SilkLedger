@@ -32,6 +32,12 @@ public sealed class LedgerOverlay
     private int _zoneIndex;
     /// <summary>缺失列表的滚动起点（上下方向键控制）。</summary>
     private int _scroll;
+    /// <summary>缺失列表里选中的那一行（-1 表示没选）。追踪指引只针对它。</summary>
+    private int _selected = -1;
+    /// <summary>追踪信息，由外部（Module）在有地图时算好塞进来。</summary>
+    private string _trackText = "";
+    /// <summary>是否显示追踪行。只有地图打开时才允许显示。</summary>
+    private bool _showTracking;
 
     private const float RowHeight = 38f;
     private const float IconSize = 34f;
@@ -67,6 +73,22 @@ public sealed class LedgerOverlay
 
     public void SetReport(GameSnapshot.Report r) => _report = r;
 
+    /// <summary>
+    /// 设置追踪行的内容与可见性。
+    /// 只在打开地图时由 Module 调用并把 visible 置 true —— 平时必须 false，
+    /// 否则会破坏沉浸感（主人明确要求）。
+    /// </summary>
+    public void SetTracking(string text, bool visible)
+    {
+        var changed = _trackText != text || _showTracking != visible;
+        _trackText = text ?? "";
+        _showTracking = visible && !string.IsNullOrEmpty(_trackText);
+        if (changed && IsShown) Refresh();
+    }
+
+    /// <summary>当前选中的缺失条目下标；-1 表示未选。</summary>
+    public int SelectedIndex => _selected;
+
     public void SetRoute(Route? route)
     {
         _route = route;
@@ -74,6 +96,35 @@ public sealed class LedgerOverlay
     }
 
     public bool IsShown => _visible && _root != null;
+
+    /// <summary>
+    /// 外部强制设置显示状态（地图打开时自动亮出面板用）。
+    /// 和 Toggle 的区别：这个是幂等的，重复调用同值不做事。
+    /// </summary>
+    public void SetVisible(bool on)
+    {
+        try
+        {
+            if (_visible == on && _root != null) return;
+
+            if (_root == null)
+            {
+                _font = FindSystemFont();
+                Build();
+            }
+            if (_root == null) return;
+
+            _visible = on;
+            _root.SetActive(on);
+            if (on) Refresh();
+        }
+        catch (Exception e)
+        {
+            _log.LogError($"[ui] SetVisible 失败: {e}");
+            _root = null;
+            _visible = false;
+        }
+    }
 
     public void Toggle()
     {
@@ -298,6 +349,7 @@ public sealed class LedgerOverlay
             if (_report == null || _report.Zones.Count == 0) return;
             _zoneIndex = (_zoneIndex + delta + _report.Zones.Count) % _report.Zones.Count;
             _scroll = 0;   // 换区域重新从头看
+            _selected = -1;   // 选中项属于旧区域，清掉
             Refresh();
         }
         catch (Exception e) { _log.LogError($"[ui] CycleZone 失败: {e}"); }
@@ -324,6 +376,51 @@ public sealed class LedgerOverlay
     /// <summary>当前位置/总量，写进标题右边，比如「3/20」。</summary>
     private string ZoneCounter(GameSnapshot.Report r) =>
         r.Zones.Count == 0 ? "" : $"{Mathf.Clamp(_zoneIndex, 0, r.Zones.Count - 1) + 1}/{r.Zones.Count}";
+
+    /// <summary>
+    /// 在「当前显示出来的缺失条目」里移动选中项。
+    /// 只在已选中的范围内走，到头就停，不循环（循环会让人分不清首尾）。
+    /// </summary>
+    public void MoveSelection(int delta)
+    {
+        try
+        {
+            if (_report == null || _report.Zones.Count == 0) return;
+            var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
+            if (z.Missing.Count == 0)
+            {
+                _selected = -1;
+                return;
+            }
+
+            // 先让选中项落在可见窗口里
+            var from = Mathf.Clamp(_scroll, 0, Mathf.Max(0, z.Missing.Count - 1));
+            var shownCount = Mathf.Min(MissingRows, z.Missing.Count - from);
+            if (shownCount <= 0) { _selected = -1; return; }
+
+            if (_selected < from || _selected >= from + shownCount)
+                _selected = from;
+            else
+                _selected = Mathf.Clamp(_selected + delta, from, from + shownCount - 1);
+
+            Refresh();
+        }
+        catch (Exception e) { _log.LogError($"[ui] MoveSelection 失败: {e}"); }
+    }
+
+    /// <summary>清掉选中项（换区域、滚动到别处时用）。</summary>
+    public void ClearSelection() => _selected = -1;
+
+    /// <summary>当前选中条目的内部 ID，供 Module 查位置。没有就返回 null。</summary>
+    public string? SelectedItemId
+    {
+        get
+        {
+            if (_report == null || _selected < 0 || _report.Zones.Count == 0) return null;
+            var z = _report.Zones[Mathf.Clamp(_zoneIndex, 0, _report.Zones.Count - 1)];
+            return _selected < z.Missing.Count ? z.Missing[_selected].Id : null;
+        }
+    }
 
     public void Refresh()
     {
@@ -370,14 +467,22 @@ public sealed class LedgerOverlay
                                     .Select(g => g.Key)
                                     .ToHashSet();
 
-                foreach (var m in shown)
+                for (var i = 0; i < shown.Count; i++)
                 {
+                    var m = shown[i];
+                    var idx = from + i;
                     var label = m.Display;
                     if (dupNames.Contains(label) && !string.IsNullOrEmpty(m.Scene))
                         label += $"  <color=#8a8578>({m.Scene})</color>";
 
+                    // 选中行加箭头和淡黄底色提示
+                    var isSel = idx == _selected;
+                    if (isSel)
+                        label = "<color=#e8d98a>▸</color> " + label;
+
                     AddIcon(_listArea, row, m.Icon, 2f);
-                    AddRow(_listArea, row++, "        " + label, 19, TextColor);
+                    AddRow(_listArea, row++, "        " + label, 19,
+                           isSel ? new Color(0.98f, 0.94f, 0.80f) : TextColor);
                 }
 
                 // 显示「第几条 / 共几条」，有滚动时提示用方向键
@@ -391,6 +496,12 @@ public sealed class LedgerOverlay
 
                 if (r.UnmappedItems > 0)
                     AddRow(_listArea, row++, $"  另有 {r.UnmappedItems} 件无位置，未计入区域", 15, DimColor);
+
+                // 追踪行：只有开着地图时才显示（主人要求不破坏沉浸感）。
+                // 内容由 Module 通过 SetTracking 提供。
+                if (_showTracking)
+                    AddRow(_listArea, row++, "  " + _trackText, 17,
+                           new Color(0.80f, 0.92f, 0.88f));
 
                 row++; // 空行
             }
@@ -435,7 +546,7 @@ public sealed class LedgerOverlay
                 }
             }
 
-            AddRow(_footerArea, 0, "F8 关闭    ← → 换区域    ↑ ↓ 滚动列表", 15, DimColor);
+            AddRow(_footerArea, 0, "F8 关闭  ←→ 换区域  ↑↓ 滚动  J/K 选中", 14, DimColor);
         }
         catch (Exception e)
         {
