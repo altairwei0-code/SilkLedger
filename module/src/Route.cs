@@ -21,6 +21,8 @@ public sealed class Route
         public string Field = "";
         public string Name = "";
         public string Zone = "";
+        /// <summary>该能力的具体场景。空表示只知道区域，不知道房间。</summary>
+        public string Scene = "";
         public string Hint = "";
         public bool Owned;
     }
@@ -50,6 +52,7 @@ public sealed class Route
                     Field = MiniJson.Str(obj, "field"),
                     Name = MiniJson.Str(obj, "name"),
                     Zone = MiniJson.Str(obj, "zone"),
+                    Scene = MiniJson.Str(obj, "scene"),
                     Hint = MiniJson.Str(obj, "hint"),
                 };
                 if (string.IsNullOrWhiteSpace(s.Field)) continue;

@@ -179,6 +179,45 @@ public sealed class SilkLedgerModule : IModule
     ///
     /// 性能：限流 0.2 秒。位置读取和 pins 查找都不该每帧做。
     /// </summary>
+    /// <summary>
+    /// 能力追踪。能力没有坐标，只有区域 / 场景，所以分三档说：
+    ///   同场景 → 直接说「就在这个房间」
+    ///   同区域 → 说「同区域，换房间找」+ 同区域内的下一跳
+    ///   跨区域 → 只说区域名
+    /// </summary>
+    private string DescribeAbility(Route.Step a)
+    {
+        var scene = _snapshot.CurrentScene;
+        var currentZone = _snapshot.ZoneOfScene(scene);
+        var targetZone = a.Zone;
+        var zoneName = ZoneNames.Of(targetZone);
+
+        // route.json 里补了精确场景的，能用场景比对
+        if (!string.IsNullOrEmpty(a.Scene))
+        {
+            if (string.Equals(a.Scene, scene, StringComparison.OrdinalIgnoreCase))
+                return $"<color=#8fe0c8>追踪</color>  {a.Name}  ·  就在这个房间";
+
+            var hop = Tracker.NextHop(_graph, scene, a.Scene);
+            var hopZone = string.IsNullOrEmpty(hop) ? "" : _snapshot.ZoneOfScene(hop!);
+            var hopUsable = !string.IsNullOrEmpty(hop)
+                            && string.Equals(hopZone, currentZone, StringComparison.OrdinalIgnoreCase);
+
+            if (string.Equals(targetZone, currentZone, StringComparison.OrdinalIgnoreCase))
+                return hopUsable
+                    ? $"<color=#8fe0c8>追踪</color>  {a.Name}  ·  同区域，先往 {hop}"
+                    : $"<color=#8fe0c8>追踪</color>  {a.Name}  ·  同区域，换房间找";
+
+            return $"<color=#8fe0c8>追踪</color>  {a.Name}  ·  在{zoneName}";
+        }
+
+        // 只知道区域
+        if (string.Equals(targetZone, currentZone, StringComparison.OrdinalIgnoreCase))
+            return $"<color=#8fe0c8>追踪</color>  {a.Name}  ·  就在这个区域";
+
+        return $"<color=#8fe0c8>追踪</color>  {a.Name}  ·  在{zoneName}";
+    }
+
     private void UpdateTracking()
     {
         try
@@ -191,6 +230,16 @@ public sealed class SilkLedgerModule : IModule
 
             // QuickMap 的开关由 Harmony hook 维护，比反射猜字段可靠
             var mapOpen = QuickMapWatcher.IsOpen;
+
+            // 能力页有选中的能力时，优先追踪能力（它没有坐标，走另一条路径）
+            var ability = _overlay.TrackedAbility;
+            if (ability != null)
+            {
+                if (mapOpen) _trackBar?.SetContent(DescribeAbility(ability));
+                else _trackBar?.Hide();
+                return;
+            }
+
             // 只追踪「按 Enter 确认过」的那一条，光标移动不改变追踪目标
             var id = _overlay.TrackedItemId;
 
