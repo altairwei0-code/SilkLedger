@@ -120,3 +120,43 @@ A 场景写着「去 B 的 ep」，B 里同一个 ep 又写回「去 A 的原门
 
 原因是 `persistent_scenes.json` 里的场景尺寸是**声明值**，
 部分场景实际可比声明的大（物品在边界外）。不是换算公式的问题。
+
+---
+
+# 交通方式（电梯 / 铃铛 / 管道）—— 结论：静态数据拿不到
+
+## 查过的类型
+
+| 类型 | 字段 | 能否用于跨场景 |
+|---|---|---|
+| `LiftStop` | `PosY` / `CallPlates` / `CallTeleportPoint` | ❌ 只有 Y 坐标，是**同一场景内**上下移动 |
+| `TravelLocations` | `Bonetown` / `Wilds` / `Belltown` / `Coral` | ⚠️ 只有 4 个点，是快速旅行，不是铃铛网 |
+| `TravelLocationInfo` | `TargetScene` / `DirectionTo` / `Cost` | ⚠️ 同上，仅 4 条 |
+| `GetTubeTravelScene` | `Location` / `StoreSceneName` | ❌ 运行时从 FSM 取值，无静态数据 |
+| `OpenTubeTravelMap` | `SpawnedMap` / `ThisLocation` | ❌ 同上 |
+| `BellwayStation` | — | ❌ 类型不存在 |
+| `WorldNavigation` | — | ❌ HK1 遗留，无用 |
+
+铃铛站的连接关系存在场景 FSM 的内联动作里（`SetStringValue` / `SendEvent`
+这类），UnityPy 读不出 `Fsm.state.actionData` 的具体参数值。
+这跟祠坛「哪一处给哪个能力」是同一个限制。
+
+## 目前的处理
+
+`Module.UpdateTracking` 里只显示「下一跳与目标同区域」的路线：
+
+```csharp
+var hopUsable = hop != null && hopZone == currentZone;
+```
+
+跨区域时只说区域名。理由是**指错方向比不给方向糟**——
+比如 Dock_01 → Dock_02b，transition 图算出来会绕回骨之径。
+
+## 如果将来要补
+
+两条路：
+
+1. **运行时抓**：hook `GameMap.GetDirectionBetweenScenes(a, b)`，
+   游戏自己有场景间的方向信息，可能在运行时可信。需要真机验证。
+2. **运行时观测**：像 `learned_abilities.json` 那样，玩家坐电梯时记录
+   「从 A 到 B」，逐步积累真实连接。慢但准。
